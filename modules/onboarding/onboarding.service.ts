@@ -69,24 +69,23 @@ export function onboardingProgress(facts: OnboardingFacts, skipped: readonly str
 
 /** État de l'assistant pour la salle courante (contexte de la salle). */
 export async function onboardingState(tx: Tx, tenantId: string) {
-  const [tenant, activePlans, members, staff] = await Promise.all([
-    tx.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: {
-        phone: true,
-        address: true,
-        openingHours: true,
-        allowPartialPayment: true,
-        minDepositPercent: true,
-        receiptFooter: true,
-        onboardingSkipped: true,
-        onboardingDoneAt: true,
-      },
-    }),
-    tx.membershipPlan.count({ where: { tenantId, isActive: true } }),
-    tx.member.count({ where: { tenantId } }),
-    tx.tenantMembership.count({ where: { tenantId, role: { not: "MEMBER" } } }),
-  ]);
+  // Séquentiel : une transaction n'exécute qu'une requête à la fois (Promise.all cassera avec pg@9).
+  const tenant = await tx.tenant.findUniqueOrThrow({
+    where: { id: tenantId },
+    select: {
+      phone: true,
+      address: true,
+      openingHours: true,
+      allowPartialPayment: true,
+      minDepositPercent: true,
+      receiptFooter: true,
+      onboardingSkipped: true,
+      onboardingDoneAt: true,
+    },
+  });
+  const activePlans = await tx.membershipPlan.count({ where: { tenantId, isActive: true } });
+  const members = await tx.member.count({ where: { tenantId } });
+  const staff = await tx.tenantMembership.count({ where: { tenantId, role: { not: "MEMBER" } } });
   const facts: OnboardingFacts = {
     hasContact: Boolean(tenant.phone && tenant.address),
     hasOpeningHours: tenant.openingHours !== null,

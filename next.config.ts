@@ -1,11 +1,51 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV === "development";
+
+/**
+ * Politique de sécurité du contenu, SANS nonce : un nonce impose un rendu
+ * dynamique de chaque page et est incompatible avec le pré-rendu partiel
+ * (App Shell instantané, `cacheComponents`). D'où 'unsafe-inline' pour les
+ * scripts d'amorçage de Next et le script de thème ; le reste est verrouillé
+ * (aucune origine externe, pas d'objets, pas d'intégration dans un cadre).
+ * Voir docs/SECURITE.md.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Caméra : uniquement pour le scan QR de la réception, sur notre propre origine.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // HTTPS obligatoire pendant 2 ans (production uniquement : le développement est en http).
+  ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/(.*)", headers: securityHeaders }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // Justificatifs de dépenses : 5 Mo par fichier (+ champs du formulaire)
+    // Justificatifs et bannière publique : 5 Mo par fichier (+ champs du formulaire)
     serverActions: { bodySizeLimit: "6mb" },
   },
   turbopack: {

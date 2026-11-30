@@ -1,20 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { UserRound } from "lucide-react";
 import type { NavItem } from "@/lib/navigation";
 import { SPACE_LABELS, type Space } from "@/lib/rbac/spaces";
 import { Logo } from "@/components/shell/logo";
 import { NavLinks } from "@/components/shell/nav-links";
 import { SignOutButton, ThemeToggle } from "@/components/shell/user-actions";
+import { NotificationLink } from "@/components/notifications/notification-link";
 import { endSupportAccessAction } from "@/modules/support/support.actions";
 
 type AppShellProps = {
   space: Space;
   nav: NavItem[];
   userName: string;
-  tenantName?: string;
-  roleLabel?: string;
-  /** Autres espaces accessibles avec le même compte (ex. admin → réception). */
-  otherSpaces: Space[];
+  unreadNotifications: number;
   /** Bandeau d'alerte (ex. facture ZAHFIT en retard). */
   alert?: { message: string; href?: string };
   /** Accès du support ZahDigit en cours (lecture seule). */
@@ -22,56 +21,55 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-const SPACE_HREF: Record<Space, string> = {
-  "super-admin": "/super-admin",
-  admin: "/admin",
-  reception: "/reception",
-  coach: "/coach",
-  member: "/member",
+const PROFILE_HREF: Record<Space, string> = {
+  "super-admin": "/super-admin/profil",
+  admin: "/admin/profil",
+  reception: "/reception/profil",
+  coach: "/coach/profil",
+  member: "/member/profil",
+};
+
+const NOTIFICATIONS_HREF: Record<Space, string> = {
+  "super-admin": "/super-admin/notifications",
+  admin: "/admin/notifications",
+  reception: "/reception/notifications",
+  coach: "/coach/notifications",
+  member: "/member/notifications",
 };
 
 export function AppShell(props: AppShellProps) {
   return (
-    <div className="flex min-h-screen flex-1 flex-col md:flex-row">
-      <aside className="flex flex-col gap-6 bg-sidebar p-4 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0">
+    <div className="flex min-h-screen flex-1 flex-col md:block md:h-screen md:min-h-0 md:overflow-hidden">
+      <aside className="flex flex-col gap-6 bg-sidebar p-4 text-sidebar-foreground md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-screen md:w-64 md:overflow-y-auto">
         <div className="flex items-center justify-between md:block">
           <Logo className="text-white" />
           <p className="text-xs uppercase tracking-wider opacity-70 md:mt-3">
             {SPACE_LABELS[props.space]}
           </p>
         </div>
-        {props.tenantName && (
-          <div className="rounded-lg bg-sidebar-accent/60 px-3 py-2 text-sm">
-            <p className="font-medium">{props.tenantName}</p>
-            {props.roleLabel && <p className="text-xs opacity-70">{props.roleLabel}</p>}
-          </div>
-        )}
         <nav aria-label="Navigation principale" className="flex-1">
           <NavLinks items={props.nav} />
         </nav>
-        {props.otherSpaces.length > 0 && (
-          <div className="flex flex-col gap-1 border-t border-sidebar-border pt-4 text-sm">
-            <p className="px-3 text-xs uppercase tracking-wider opacity-60">Autres espaces</p>
-            {props.otherSpaces.map((space) => (
-              <Link
-                key={space}
-                href={SPACE_HREF[space]}
-                className="rounded-lg px-3 py-1.5 hover:bg-sidebar-accent"
-              >
-                {SPACE_LABELS[space]}
-              </Link>
-            ))}
-          </div>
-        )}
+        <div className="border-t border-sidebar-border pt-4">
+          <SignOutButton className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
+        </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-end gap-2 border-b px-4 py-3 md:px-8">
-          <span className="mr-auto truncate text-sm text-muted-foreground">
-            Connecté : <span className="font-medium text-foreground">{props.userName}</span>
-          </span>
+      <div className="flex min-w-0 flex-1 flex-col md:ml-64 md:h-screen md:min-h-0 md:overflow-y-auto">
+        <header className="sticky top-0 z-30 flex items-center justify-end gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-8">
+          <span className="mr-auto truncate text-sm font-medium">{SPACE_LABELS[props.space]}</span>
           <ThemeToggle />
-          <SignOutButton />
+          <NotificationLink href={NOTIFICATIONS_HREF[props.space]} unreadCount={props.unreadNotifications} />
+          <Link
+            href={PROFILE_HREF[props.space]}
+            aria-label="Mon profil"
+            className="inline-flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted">
+              <UserRound className="size-4" aria-hidden />
+            </span>
+            <span className="hidden max-w-36 truncate font-medium sm:block">{props.userName}</span>
+          </Link>
         </header>
         {props.support && (
           <div
@@ -108,9 +106,9 @@ export function AppShell(props: AppShellProps) {
 
 export function ShellSkeleton() {
   return (
-    <div className="flex min-h-screen flex-1 flex-col md:flex-row" aria-busy="true">
-      <div className="h-16 bg-sidebar md:h-screen md:w-64" />
-      <div className="flex-1 animate-pulse p-8">
+    <div className="flex min-h-screen flex-1 flex-col md:block md:h-screen md:min-h-0 md:overflow-hidden" aria-busy="true">
+      <div className="h-16 bg-sidebar md:fixed md:inset-y-0 md:left-0 md:h-screen md:w-64" />
+      <div className="flex-1 animate-pulse p-8 md:ml-64 md:h-screen md:overflow-y-auto">
         <div className="h-6 w-48 rounded bg-muted" />
         <div className="mt-6 h-32 rounded-xl bg-muted" />
       </div>

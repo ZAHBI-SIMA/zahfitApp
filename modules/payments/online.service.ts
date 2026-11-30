@@ -47,6 +47,11 @@ export async function loadPublicTenant(slug: string) {
         email: true,
         openingHours: true,
         socials: true,
+        publicHeroTitle: true,
+        publicHeroImage: { select: { mimeType: true } },
+        publicLandingSectionType: true,
+        publicLandingItems: true,
+        updatedAt: true,
       },
     }),
     plans: await tx.membershipPlan.findMany({
@@ -55,7 +60,60 @@ export async function loadPublicTenant(slug: string) {
     }),
     /** Le forfait de la salle inclut-il l'inscription en ligne ? */
     onlinePayments: await tenantHasFeature(tx, tenantId, "ONLINE_PAYMENTS"),
+    shopEnabled: await tenantHasFeature(tx, tenantId, "SHOP"),
   }));
+}
+
+export async function loadPublicHeroImage(slug: string) {
+  const tenantId = await resolvePublicTenant(slug);
+  if (!tenantId) return null;
+  return inTenant(tenantId, async (tx) => {
+    const image = await tx.tenantPublicHeroImage.findUnique({
+      where: { tenantId },
+      select: { data: true, mimeType: true },
+    });
+    if (!image || !["image/jpeg", "image/png", "image/webp"].includes(image.mimeType)) {
+      return null;
+    }
+    return { bytes: image.data, mimeType: image.mimeType };
+  });
+}
+
+export async function loadPublicShop(slug: string) {
+  const tenantId = await resolvePublicTenant(slug);
+  if (!tenantId) return null;
+  return inTenant(tenantId, async (tx) => {
+    if (!(await tenantHasFeature(tx, tenantId, "SHOP"))) return null;
+    const [tenant, products] = await Promise.all([
+      tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { slug: true, name: true, phone: true, email: true } }),
+      tx.product.findMany({
+        where: { isActive: true },
+        orderBy: [{ category: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          category: true,
+          priceXof: true,
+          thumbnail: { select: { updatedAt: true } },
+        },
+      }),
+    ]);
+    return { tenant, products };
+  });
+}
+
+export async function loadPublicProductThumbnail(slug: string, productId: string) {
+  const tenantId = await resolvePublicTenant(slug);
+  if (!tenantId) return null;
+  return inTenant(tenantId, async (tx) => {
+    if (!(await tenantHasFeature(tx, tenantId, "SHOP"))) return null;
+    const image = await tx.productThumbnail.findFirst({
+      where: { tenantId, productId, product: { isActive: true } },
+      select: { data: true, mimeType: true },
+    });
+    if (!image || !["image/jpeg", "image/png", "image/webp"].includes(image.mimeType)) return null;
+    return { bytes: image.data, mimeType: image.mimeType };
+  });
 }
 
 // --- Inscription en ligne ----------------------------------------------------

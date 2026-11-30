@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { TenantSettingsForm } from "@/components/tenants/tenant-forms";
@@ -8,7 +9,7 @@ import { BookingSettingsForm } from "@/components/bookings/booking-forms";
 import { withTenant } from "@/lib/db";
 import { can } from "@/lib/rbac/permissions";
 import { requireSpace } from "@/lib/session";
-import { readOpeningHours, readSocials } from "@/modules/tenants/tenants.schema";
+import { formatPublicLandingEntries, readOpeningHours, readSocials } from "@/modules/tenants/tenants.schema";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
@@ -16,21 +17,40 @@ export default async function SettingsPage() {
   const ctx = await requireSpace("admin");
   if (!can(ctx.role, "tenant.settings.manage")) redirect("/admin");
   const tenant = await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
-    tx.tenant.findUniqueOrThrow({ where: { id: ctx.tenant.id } }),
+    tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenant.id },
+      include: { publicHeroImage: { select: { mimeType: true } } },
+    }),
   );
 
   return (
     <>
       <PageHeader
         title="Paramètres de la salle"
-        description="Logo et photos arriveront avec le stockage de fichiers (Cloudflare R2)."
-      />
+        description="Gérez les informations, les horaires et le contenu public de votre salle."
+      >
+        <Link
+          href={`/s/${tenant.slug}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-8 items-center rounded-lg border px-3 text-sm hover:bg-muted"
+        >
+          Voir la page publique
+        </Link>
+      </PageHeader>
       <div className="max-w-4xl rounded-xl border bg-card p-5">
         <TenantSettingsForm
           tenant={tenant}
           description={tenant.description}
           hours={readOpeningHours(tenant.openingHours)}
           socials={readSocials(tenant.socials)}
+          publicPage={{
+            heroTitle: tenant.publicHeroTitle,
+            heroImageMimeType: tenant.publicHeroImage?.mimeType ?? null,
+            heroImagePreviewUrl: `/api/public/${tenant.slug}/hero?v=${tenant.updatedAt.getTime()}`,
+            sectionType: tenant.publicLandingSectionType,
+            entries: formatPublicLandingEntries(tenant.publicLandingSectionType, tenant.publicLandingItems),
+          }}
         />
       </div>
 

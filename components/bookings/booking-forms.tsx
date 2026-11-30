@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import {
   bookOwnAction,
   cancelOwnAction,
-  markAllReadAction,
   markAttendanceAction,
   staffBookAction,
   staffCancelAction,
@@ -49,17 +48,6 @@ export function CancelOwnButton({ bookingId, waitlisted }: { bookingId: string; 
         {waitlisted ? "Quitter la liste" : "Annuler"}
       </Button>
       {state.message && !state.ok && <p className="max-w-56 text-right text-xs text-destructive">{state.message}</p>}
-    </form>
-  );
-}
-
-export function MarkAllReadButton() {
-  const { pending, onSubmit } = useFormAction(markAllReadAction);
-  return (
-    <form onSubmit={onSubmit}>
-      <Button type="submit" size="sm" variant="outline" disabled={pending}>
-        Tout marquer comme lu
-      </Button>
     </form>
   );
 }

@@ -127,6 +127,11 @@ enum TenantStatus {
   SUSPENDED
 }
 
+enum PublicLandingSectionType {
+  FAQ
+  TESTIMONIALS
+}
+
 /// Rôles À L'INTÉRIEUR d'un établissement (section 4 du cahier des charges).
 /// Le Super Admin ZahDigit n'est pas ici : c'est User.platformRole.
 enum TenantRole {
@@ -156,6 +161,9 @@ model Tenant {
   timezone            String       @default("Africa/Abidjan")
   currency            String       @default("XOF")
   description         String?
+  publicHeroTitle     String?      @map("public_hero_title")
+  publicLandingSectionType PublicLandingSectionType @default(FAQ) @map("public_landing_section_type")
+  publicLandingItems  Json?        @map("public_landing_items")
   /// { "lun": "06:00-22:00", ..., "dim": null } — null = fermé
   openingHours        Json?        @map("opening_hours")
   /// { "facebook": url, "instagram": url, "tiktok": url, "website": url }
@@ -194,6 +202,7 @@ model Tenant {
   updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt           DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
+  publicHeroImage    TenantPublicHeroImage?
   memberships        TenantMembership[]
   auditLogs          AuditLog[]
   members            Member[]
@@ -329,6 +338,7 @@ model Subscription {
 
   @@index([tenantId, memberId, startDate])
   @@index([tenantId, status, endDate])
+  @@index([previousId])
   @@map("subscriptions")
 }
 
@@ -396,6 +406,9 @@ model Payment {
   @@unique([tenantId, provider, providerRef])
   @@index([tenantId, status, paidAt])
   @@index([tenantId, memberId])
+  /// Net encaissé d'un abonnement (netPaid, à chaque encaissement) et clés étrangères
+  @@index([subscriptionId])
+  @@index([refundOfId])
   @@map("payments")
 }
 
@@ -468,6 +481,17 @@ model Member {
   @@index([tenantId, status, lastName])
   @@index([tenantId, createdAt])
   @@map("members")
+}
+
+model TenantPublicHeroImage {
+  tenantId  String   @id @map("tenant_id") @db.Uuid
+  mimeType  String   @map("mime_type")
+  data      Bytes
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_public_hero_images")
 }
 
 model TenantMembership {
@@ -1073,11 +1097,26 @@ model Product {
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  thumbnail      ProductThumbnail?
   stockMovements StockMovement[]
   saleLines      SaleLine[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, isActive])
   @@map("products")
+}
+
+model ProductThumbnail {
+  productId String   @id @map("product_id") @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  mimeType  String   @map("mime_type")
+  data      Bytes
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade, map: "product_thumbnails_product_tenant_fkey")
+
+  @@unique([tenantId, productId])
+  @@map("product_thumbnails")
 }
 
 enum StockMovementKind {
@@ -1395,6 +1434,22 @@ model SupportTicketMessage {
 
   @@index([ticketId, createdAt])
   @@map("support_ticket_messages")
+}
+
+// ---------------------------------------------------------------------------
+// Exploitation (Phase 5)
+// ---------------------------------------------------------------------------
+
+/// Dernières exécutions des tâches planifiées (page de statut, alertes).
+model JobRun {
+  job             String    @id
+  lastStartedAt   DateTime? @map("last_started_at") @db.Timestamptz(3)
+  lastSucceededAt DateTime? @map("last_succeeded_at") @db.Timestamptz(3)
+  lastFailedAt    DateTime? @map("last_failed_at") @db.Timestamptz(3)
+  lastError       String?   @map("last_error")
+  lastDurationMs  Int?      @map("last_duration_ms")
+
+  @@map("job_runs")
 }
 
 /// Accès du support ZahDigit à l'espace d'une salle (« se connecter en tant

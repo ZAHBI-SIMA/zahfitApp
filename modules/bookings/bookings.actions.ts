@@ -13,7 +13,7 @@ import {
   markAttendance,
   updateBookingSettings,
 } from "@/modules/bookings/bookings.service";
-import { flushOutboxQuietly, markAllRead } from "@/modules/notifications/notifications.service";
+import { flushOutboxQuietly } from "@/modules/notifications/notifications.service";
 
 const idField = (label: string) => z.uuid({ error: `${label} introuvable.` });
 
@@ -65,16 +65,6 @@ export async function cancelOwnAction(_prev: FormState, formData: FormData): Pro
     });
     await flushOutboxQuietly(ctx.tenant.id);
     return ok("Réservation annulée.");
-  } catch (error) {
-    return toFormState(error);
-  }
-}
-
-export async function markAllReadAction(): Promise<FormState> {
-  try {
-    const ctx = await requireActionContext("self.profile");
-    await withTenant(ctx.tenant.id, ctx.user.id, (tx) => markAllRead(tx, ctx.user.id));
-    return ok("Notifications marquées comme lues.");
   } catch (error) {
     return toFormState(error);
   }

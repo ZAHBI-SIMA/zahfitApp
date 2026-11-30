@@ -1,14 +1,28 @@
 import { Suspense, type ReactNode } from "react";
 import { can } from "@/lib/rbac/permissions";
-import { canAccessSpace, type Space, type TenantSpace } from "@/lib/rbac/spaces";
-import { NAVIGATION } from "@/lib/navigation";
+import type { Space } from "@/lib/rbac/spaces";
+import { NAVIGATION, type NavItem } from "@/lib/navigation";
 import { PERMISSION_FEATURE, hasFeature } from "@/modules/saas/features";
-import { getTenantContext, guardSpace, guardSuperAdmin } from "@/lib/session";
+import { guardSpace, guardSuperAdmin, type TenantContext } from "@/lib/session";
 import { ROLE_LABELS } from "@/lib/labels";
 import { formatDateTime } from "@/lib/format";
 import { AppShell, ShellSkeleton } from "@/components/shell/app-shell";
+import { unreadCount } from "@/modules/notifications/notifications.service";
+import { withPlatform, withTenant } from "@/lib/db";
 
-const TENANT_SPACES: TenantSpace[] = ["admin", "reception", "coach", "member"];
+function filterNavigation(items: NavItem[], ctx: TenantContext): NavItem[] {
+  return items.flatMap((item) => {
+    if (
+      (item.permission && !can(ctx.role, item.permission)) ||
+      !hasFeature(ctx.features, item.feature ?? (item.permission ? PERMISSION_FEATURE[item.permission] : undefined))
+    ) {
+      return [];
+    }
+
+    const children = item.children ? filterNavigation(item.children, ctx) : undefined;
+    return [{ ...item, children: children?.length ? children : undefined }];
+  });
+}
 
 /**
  * Cadre commun des 5 espaces. La lecture de session se fait DANS la
@@ -49,25 +63,17 @@ async function loadShell(space: Space) {
 
   if (space === "super-admin") {
     const user = await guardSuperAdmin();
-    const ctx = await getTenantContext();
     return {
       nav: NAVIGATION[space],
       userName: user.name,
-      otherSpaces: ctx ? TENANT_SPACES.filter((s) => canAccessSpace(ctx.role, s)) : [],
+      unreadNotifications: await withPlatform(user.id, (tx) => unreadCount(tx, user.id)),
     };
   }
 
   const ctx = await guardSpace(space);
-  const otherSpaces: Space[] = TENANT_SPACES.filter((s) => s !== space && canAccessSpace(ctx.role, s));
-  if (ctx.user.platformRole === "SUPER_ADMIN") otherSpaces.unshift("super-admin");
   return {
-    nav: NAVIGATION[space].filter(
-      (item) =>
-        (!item.permission || can(ctx.role, item.permission)) &&
-        hasFeature(ctx.features, item.feature ?? (item.permission ? PERMISSION_FEATURE[item.permission] : undefined)),
-    ),
+    nav: filterNavigation(NAVIGATION[space], ctx),
     userName: ctx.user.name,
-    tenantName: ctx.tenant.name,
     alert:
       space !== "member" && (ctx.billingStatus === "PAST_DUE" || ctx.billingStatus === "READ_ONLY")
         ? {
@@ -78,8 +84,7 @@ async function loadShell(space: Space) {
             href: can(ctx.role, "billing.settings.manage") ? "/admin/facturation" : undefined,
           }
         : undefined,
-    roleLabel: ROLE_LABELS[ctx.role],
-    otherSpaces,
+    unreadNotifications: await withTenant(ctx.tenant.id, ctx.user.id, (tx) => unreadCount(tx, ctx.user.id)),
     support: ctx.supportAccess
       ? {
           agentName: ctx.supportAccess.agent.name,

@@ -104,6 +104,10 @@ export default async function AdminShopPage() {
                         trackStock: p.trackStock,
                         lowStockThreshold: p.lowStockThreshold,
                         isActive: p.isActive,
+                        thumbnailMimeType: p.thumbnail?.mimeType ?? null,
+                        thumbnailUrl: p.thumbnail
+                          ? `/api/admin/boutique/produits/${p.id}/miniature?v=${p.thumbnail.updatedAt.getTime()}`
+                          : null,
                       }}
                     />
                     {p.trackStock && (

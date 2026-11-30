@@ -3,8 +3,10 @@
 import * as z from "zod";
 import { ok, requireActionContext, toFormState } from "@/lib/actions";
 import { withTenant } from "@/lib/db";
+import { BusinessError } from "@/lib/errors";
 import { formatXof } from "@/lib/format";
 import { parseForm, type FormState } from "@/lib/validation";
+import { MAX_ATTACHMENT_BYTES, sniffMimeType } from "@/modules/expenses/expenses.service";
 import {
   adjustStock,
   adjustmentSchema,
@@ -17,16 +19,34 @@ import {
   updateProduct,
   voidSale,
   voidSaleSchema,
+  type ProductThumbnailUpload,
 } from "@/modules/shop/shop.service";
 
 const actorOf = (ctx: { tenant: { id: string }; user: { id: string } }) => ({ tenantId: ctx.tenant.id, userId: ctx.user.id });
+
+async function readThumbnail(formData: FormData): Promise<ProductThumbnailUpload | null> {
+  const file = formData.get("thumbnail");
+  if (!(file instanceof File) || file.size === 0) return null;
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    throw new BusinessError("Miniature trop volumineuse : 5 Mo maximum.", "thumbnail");
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mimeType = sniffMimeType(bytes);
+  if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") {
+    throw new BusinessError("Formats acceptés pour la miniature : JPEG, PNG ou WebP.", "thumbnail");
+  }
+  return { bytes, mimeType };
+}
 
 export async function createProductAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
     const ctx = await requireActionContext("shop.manage");
     const parsed = parseForm(productSchema, formData);
     if (parsed.state) return parsed.state;
-    await withTenant(ctx.tenant.id, ctx.user.id, (tx) => createProduct(tx, actorOf(ctx), parsed.data));
+    const thumbnail = await readThumbnail(formData);
+    await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
+      createProduct(tx, actorOf(ctx), parsed.data, thumbnail ?? undefined),
+    );
     return ok(
       parsed.data.trackStock
         ? "Produit ajouté. Enregistrez maintenant une réception pour son stock initial."
@@ -44,7 +64,15 @@ export async function updateProductAction(_prev: FormState, formData: FormData):
     if (!id.success) return { ok: false, message: "Produit introuvable." };
     const parsed = parseForm(productSchema, formData);
     if (parsed.state) return parsed.state;
-    await withTenant(ctx.tenant.id, ctx.user.id, (tx) => updateProduct(tx, actorOf(ctx), id.data, parsed.data));
+    const thumbnail = await readThumbnail(formData);
+    const removeThumbnail = formData.get("removeThumbnail") === "on";
+    if (thumbnail && removeThumbnail) {
+      throw new BusinessError("Envoyez une miniature ou cochez son retrait, pas les deux.", "thumbnail");
+    }
+    const thumbnailChange = thumbnail ?? (removeThumbnail ? null : undefined);
+    await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
+      updateProduct(tx, actorOf(ctx), id.data, parsed.data, thumbnailChange),
+    );
     return ok("Produit enregistré.");
   } catch (error) {
     return toFormState(error);

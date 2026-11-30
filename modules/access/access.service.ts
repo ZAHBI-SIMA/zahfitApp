@@ -397,18 +397,18 @@ export async function accessOverview(tx: Tx, tenantId: string, now: Date = new D
            count(*) FILTER (WHERE NOT granted)::int AS denied,
            count(DISTINCT member_id) FILTER (WHERE granted)::int AS members
     FROM access_logs
-    WHERE occurred_at >= ${since}
+    WHERE tenant_id = ${tenantId}::uuid AND occurred_at >= ${since}
     GROUP BY 1 ORDER BY 1`;
   const hourly = await tx.$queryRaw<{ hour: number; n: number }[]>`
     SELECT extract(hour FROM occurred_at AT TIME ZONE ${timezone})::int AS hour, count(*)::int AS n
     FROM access_logs
-    WHERE granted AND occurred_at >= ${since}
+    WHERE tenant_id = ${tenantId}::uuid AND granted AND occurred_at >= ${since}
       AND (occurred_at AT TIME ZONE ${timezone})::date = ${today}::date
     GROUP BY 1`;
   const reasons = await tx.$queryRaw<{ reason: AccessReason; n: number }[]>`
     SELECT reason, count(*)::int AS n
     FROM access_logs
-    WHERE NOT granted AND occurred_at >= ${since}
+    WHERE tenant_id = ${tenantId}::uuid AND NOT granted AND occurred_at >= ${since}
       AND (occurred_at AT TIME ZONE ${timezone})::date = ${today}::date
     GROUP BY 1 ORDER BY 2 DESC`;
 

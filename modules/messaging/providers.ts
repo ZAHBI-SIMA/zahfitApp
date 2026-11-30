@@ -25,6 +25,8 @@ export interface MessagingProvider {
 export class PermanentSendError extends Error {}
 
 const production = () => process.env.NODE_ENV === "production";
+export const whatsappConfigured = () =>
+  Boolean(process.env.WHATSAPP_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim());
 const costOf = (channel: MessagingChannel) =>
   Number(channel === "WHATSAPP" ? (process.env.WHATSAPP_COST_XOF ?? 25) : (process.env.SMS_COST_XOF ?? 20));
 
@@ -75,7 +77,7 @@ const whatsappCloud: MessagingProvider = {
 };
 
 export function whatsappProvider(): MessagingProvider | null {
-  if (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) return whatsappCloud;
+  if (whatsappConfigured()) return whatsappCloud;
   return production() ? null : sandbox("WHATSAPP");
 }
 

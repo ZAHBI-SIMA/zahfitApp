@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { useState } from "react";
 import { Checkbox, Field, FormMessage, NativeSelect } from "@/components/forms/form-feedback";
 import { useFormAction } from "@/components/forms/use-form-action";
 import { Button } from "@/components/ui/button";
@@ -13,7 +15,7 @@ import {
   updateTenantAction,
   updateTenantSettingsAction,
 } from "@/modules/tenants/tenants.actions";
-import { DAYS, DAY_LABELS, type OpeningHours, type Socials } from "@/modules/tenants/tenants.schema";
+import { DAYS, DAY_LABELS, type OpeningHours, type PublicLandingSectionType, type Socials } from "@/modules/tenants/tenants.schema";
 
 type TenantIdentity = {
   id: string;
@@ -145,22 +147,100 @@ export function TenantSettingsForm({
   description,
   hours,
   socials,
+  publicPage,
 }: {
   tenant: TenantIdentity;
   description: string | null;
   hours: OpeningHours;
   socials: Socials;
+  publicPage: {
+    heroTitle: string | null;
+    heroImageMimeType: string | null;
+    heroImagePreviewUrl: string;
+    sectionType: PublicLandingSectionType;
+    entries: string;
+  };
 }) {
   const { state, pending, onSubmit } = useFormAction(updateTenantSettingsAction);
+  const [sectionType, setSectionType] = useState(publicPage.sectionType);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-8" noValidate>
+    <form onSubmit={onSubmit} className="flex flex-col gap-8" noValidate encType="multipart/form-data">
       <FormMessage state={state} />
 
       <section className="flex flex-col gap-4">
         <h2 className="text-sm font-medium">Informations de l&apos;établissement</h2>
         <IdentityFields state={state} tenant={tenant} />
-        <Field name="description" label="Description" state={state} hint="Affichée sur la page publique de la salle (Sprint 5)">
+        <Field name="description" label="À propos de nous" state={state} hint="Ce texte présente votre salle sur la page publique.">
           <Textarea id="description" name="description" rows={3} defaultValue={description ?? ""} />
+        </Field>
+      </section>
+
+      <section className="flex flex-col gap-4" aria-labelledby="page-publique">
+        <div>
+          <h2 id="page-publique" className="text-sm font-medium">
+            Page publique
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">Personnalisez la bannière et la dernière section de votre vitrine.</p>
+        </div>
+        <Field
+          name="publicHeroTitle"
+          label="Accroche de la bannière"
+          state={state}
+          hint="Affichée au centre de l'image, 160 caractères maximum."
+        >
+          <Input id="publicHeroTitle" name="publicHeroTitle" defaultValue={publicPage.heroTitle ?? ""} />
+        </Field>
+        <Field name="heroImage" label="Image de bannière" state={state} hint="JPEG, PNG ou WebP, 5 Mo maximum.">
+          <Input id="heroImage" name="heroImage" type="file" accept="image/jpeg,image/png,image/webp" />
+        </Field>
+        {publicPage.heroImageMimeType && (
+          <div className="flex flex-wrap items-center gap-4">
+            <Image
+              src={publicPage.heroImagePreviewUrl}
+              alt="Aperçu de la bannière actuelle"
+              width={320}
+              height={110}
+              className="h-24 w-64 rounded-lg border object-cover"
+              unoptimized
+            />
+            <Checkbox name="removeHeroImage" label="Supprimer l'image actuelle" />
+          </div>
+        )}
+        <Field name="publicLandingSectionType" label="Dernière section" state={state}>
+          <NativeSelect
+            id="publicLandingSectionType"
+            name="publicLandingSectionType"
+            value={sectionType}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (value === "FAQ" || value === "TESTIMONIALS") setSectionType(value);
+            }}
+          >
+            <option value="FAQ">Questions fréquentes</option>
+            <option value="TESTIMONIALS">Témoignages</option>
+          </NativeSelect>
+        </Field>
+        <Field
+          name="publicLandingEntries"
+          label={sectionType === "FAQ" ? "Questions et réponses" : "Témoignages"}
+          state={state}
+          hint={
+            sectionType === "FAQ"
+              ? "Une entrée par ligne : Question | Réponse (8 maximum)."
+              : "Une entrée par ligne : Témoignage | Nom (8 maximum)."
+          }
+        >
+          <Textarea
+            id="publicLandingEntries"
+            name="publicLandingEntries"
+            rows={5}
+            defaultValue={publicPage.entries}
+            placeholder={
+              sectionType === "FAQ"
+                ? "Quels sont vos horaires ? | Nous sommes ouverts du lundi au samedi."
+                : "Une salle accueillante et des coachs à l'écoute. | Awa"
+            }
+          />
         </Field>
       </section>
 

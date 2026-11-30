@@ -3,8 +3,10 @@
 import { redirect } from "next/navigation";
 import { ok, requireActionContext, requirePlatformActionUser, toFormState } from "@/lib/actions";
 import { withPlatform, withTenant } from "@/lib/db";
+import { BusinessError } from "@/lib/errors";
 import { findOrCreateUser, sendActivationLinkIfNeeded } from "@/lib/invite";
 import { parseForm, type FormState } from "@/lib/validation";
+import { MAX_ATTACHMENT_BYTES, sniffMimeType } from "@/modules/expenses/expenses.service";
 import {
   parseOpeningHours,
   tenantCreateSchema,
@@ -74,8 +76,27 @@ export async function updateTenantSettingsAction(_prev: FormState, formData: For
         errors: { ...(parsed.state?.errors ?? {}), ...hours.errors },
       };
     }
+    const file = formData.get("heroImage");
+    let heroImage: { bytes: Uint8Array; mimeType: "image/jpeg" | "image/png" | "image/webp" } | null | undefined;
+    if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        throw new BusinessError("Image trop volumineuse : 5 Mo maximum.", "heroImage");
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mimeType = sniffMimeType(bytes);
+      if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") {
+        throw new BusinessError("Formats acceptés : JPEG, PNG ou WebP.", "heroImage");
+      }
+      heroImage = { bytes, mimeType };
+    } else {
+      heroImage = undefined;
+    }
+    if (formData.get("removeHeroImage") === "on") {
+      if (heroImage) throw new BusinessError("Envoyez une image ou cochez son retrait, pas les deux.", "heroImage");
+      heroImage = null;
+    }
     await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
-      updateTenantSettings(tx, { tenantId: ctx.tenant.id, userId: ctx.user.id }, parsed.data, hours.hours),
+      updateTenantSettings(tx, { tenantId: ctx.tenant.id, userId: ctx.user.id }, parsed.data, hours.hours, heroImage),
     );
     return ok("Paramètres enregistrés.");
   } catch (error) {

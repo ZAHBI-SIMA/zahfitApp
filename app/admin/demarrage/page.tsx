@@ -16,7 +16,7 @@ import { can } from "@/lib/rbac/permissions";
 import { requireSpace } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { isStepKey, onboardingState, type OnboardingStepKey } from "@/modules/onboarding/onboarding.service";
-import { readOpeningHours, readSocials } from "@/modules/tenants/tenants.schema";
+import { formatPublicLandingEntries, readOpeningHours, readSocials } from "@/modules/tenants/tenants.schema";
 
 export const metadata: Metadata = { title: "Mise en route" };
 
@@ -32,7 +32,10 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/admin
 
   const data = await withTenant(ctx.tenant.id, ctx.user.id, async (tx) => ({
     state: await onboardingState(tx, ctx.tenant.id),
-    tenant: await tx.tenant.findUniqueOrThrow({ where: { id: ctx.tenant.id } }),
+    tenant: await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenant.id },
+      include: { publicHeroImage: { select: { mimeType: true } } },
+    }),
     plans: await tx.membershipPlan.findMany({
       where: { isActive: true },
       orderBy: { priceXof: "asc" },
@@ -105,6 +108,13 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/admin
               description={tenant.description}
               hours={readOpeningHours(tenant.openingHours)}
               socials={readSocials(tenant.socials)}
+              publicPage={{
+                heroTitle: tenant.publicHeroTitle,
+                heroImageMimeType: tenant.publicHeroImage?.mimeType ?? null,
+                heroImagePreviewUrl: `/api/public/${tenant.slug}/hero?v=${tenant.updatedAt.getTime()}`,
+                sectionType: tenant.publicLandingSectionType,
+                entries: formatPublicLandingEntries(tenant.publicLandingSectionType, tenant.publicLandingItems),
+              }}
             />
           )}
 

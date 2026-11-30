@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import { Checkbox, Field, FormMessage } from "@/components/forms/form-feedback";
 import { useFormAction } from "@/components/forms/use-form-action";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,8 @@ type ProductValues = {
   trackStock: boolean;
   lowStockThreshold: number;
   isActive: boolean;
+  thumbnailMimeType: string | null;
+  thumbnailUrl: string | null;
 };
 
 /** Création (sans `product`) ou modification d'un article du catalogue. */
@@ -40,7 +43,7 @@ export function ProductForm({ product }: { product?: ProductValues }) {
   const ref = useResetOnSuccess(state, !product);
   const id = (name: string) => `${name}-${product?.id ?? "new"}`;
   return (
-    <form ref={ref} onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form ref={ref} onSubmit={onSubmit} encType="multipart/form-data" className="flex flex-col gap-3">
       <FormMessage state={state} />
       {product && <input type="hidden" name="productId" value={product.id} />}
       <div className="grid gap-3 sm:grid-cols-4">
@@ -68,6 +71,39 @@ export function ProductForm({ product }: { product?: ProductValues }) {
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         <Checkbox name="trackStock" label="Suivre le stock" defaultChecked={product?.trackStock ?? true} />
         <Checkbox name="isActive" label="En vente" defaultChecked={product?.isActive ?? true} />
+      </div>
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex min-w-56 flex-col gap-1.5">
+          <label htmlFor={id("thumbnail")} className="text-sm font-medium">
+            Miniature du produit
+          </label>
+          <Input
+            id={id("thumbnail")}
+            name="thumbnail"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-describedby={state.errors?.thumbnail ? `${id("thumbnail")}-error` : undefined}
+          />
+          <p className="text-xs text-muted-foreground">JPEG, PNG ou WebP · 5 Mo maximum.</p>
+          {state.errors?.thumbnail?.map((error) => (
+            <p key={error} id={`${id("thumbnail")}-error`} className="text-xs text-destructive">
+              {error}
+            </p>
+          ))}
+          {product?.thumbnailMimeType && (
+            <Checkbox name="removeThumbnail" label="Retirer la miniature actuelle" />
+          )}
+        </div>
+        {product?.thumbnailUrl && (
+          <Image
+            src={product.thumbnailUrl}
+            alt={`Miniature actuelle de ${product.name}`}
+            width={128}
+            height={96}
+            className="h-24 w-32 rounded-md border object-cover"
+            unoptimized
+          />
+        )}
       </div>
       <div>
         <Button type="submit" size="sm" disabled={pending}>

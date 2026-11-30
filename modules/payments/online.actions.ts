@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { toFormState } from "@/lib/actions";
 import { withDbContext } from "@/lib/db";
+import { PUBLIC_LIMITS, TOO_MANY_ATTEMPTS, clientIp, consumeRateLimit, fingerprint } from "@/lib/rate-limit";
 import { parseForm, type FormState } from "@/lib/validation";
 import {
   onlineSignupSchema,
@@ -27,6 +28,12 @@ export async function startOnlineSignupAction(_prev: FormState, formData: FormDa
 
     const parsed = parseForm(onlineSignupSchema, formData);
     if (parsed.state) return parsed.state;
+    // Anti-abus : par connexion, puis par numéro dans cette salle (création de fiches en masse).
+    const [byIp, byPhone] = await Promise.all([
+      consumeRateLimit(`signup:ip:${fingerprint(await clientIp())}`, PUBLIC_LIMITS.signupPerIp),
+      consumeRateLimit(`signup:phone:${fingerprint(`${tenantId}:${parsed.data.phone}`)}`, PUBLIC_LIMITS.signupPerPhone),
+    ]);
+    if (!byIp.allowed || !byPhone.allowed) return { ok: false, message: TOO_MANY_ATTEMPTS };
 
     const base = appUrl();
     const result = await startOnlineSignup(tenantId, parsed.data, provider, (paymentId) => ({
@@ -52,6 +59,8 @@ export async function startRenewalAction(_prev: FormState, formData: FormData): 
     }
     const provider = activeOnlineProvider();
     if (!provider) return { ok: false, message: "Le paiement en ligne n'est pas disponible : renouvelez à l'accueil." };
+    const byIp = await consumeRateLimit(`renewal:ip:${fingerprint(await clientIp())}`, PUBLIC_LIMITS.renewalPerIp);
+    if (!byIp.allowed) return { ok: false, message: TOO_MANY_ATTEMPTS };
     const base = appUrl();
     const result = await startRenewal(tenantId, token, provider, (paymentId) => ({
       returnUrl: `${base}/s/${slug}/paiement/${paymentId}`,

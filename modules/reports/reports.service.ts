@@ -133,8 +133,9 @@ export async function retentionCohorts(tx: Tx, today: Date, months = 6) {
   const firstMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - (months - 1), 1));
   const rows = await tx.$queryRaw<{ cohort: Date; m: number; size: number; retained: number }[]>(Prisma.sql`
     WITH paid AS (
+      -- Filtre de salle explicite : le SQL brut échappe à celui de lib/db.ts (contexte de salle requis).
       SELECT member_id, start_date, end_date FROM subscriptions
-      WHERE status::text NOT IN ('CANCELLED', 'PENDING_PAYMENT')
+      WHERE tenant_id = app.current_tenant_id() AND status::text NOT IN ('CANCELLED', 'PENDING_PAYMENT')
     ),
     firsts AS (
       SELECT member_id, date_trunc('month', min(start_date))::date AS cohort FROM paid GROUP BY member_id

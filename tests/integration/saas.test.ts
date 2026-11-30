@@ -7,9 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient, prisma, withPlatform, withTenant, type Tx } from "@/lib/db";
 import { createMember, setMemberArchived } from "@/modules/members/members.service";
 import { notifyMember } from "@/modules/notifications/notifications.service";
-import { loadPublicTenant } from "@/modules/payments/online.service";
+import { loadPublicHeroImage, loadPublicShop, loadPublicTenant } from "@/modules/payments/online.service";
 import { assertTenantFeature, changeTenantPlan, tenantUsage, whatsappRemaining } from "@/modules/saas/saas.service";
 import { addStaffMember } from "@/modules/staff/staff.service";
+import { readOpeningHours, tenantSettingsSchema } from "@/modules/tenants/tenants.schema";
+import { updateTenantSettings } from "@/modules/tenants/tenants.service";
 
 const owner = createPrismaClient(process.env.TEST_OWNER_DATABASE_URL!);
 const run = randomUUID().slice(0, 8);
@@ -101,6 +103,38 @@ describe("Modules du forfait", () => {
     );
     const vitrine = await loadPublicTenant(`saas-s-${run}`);
     expect(vitrine?.onlinePayments).toBe(false);
+    expect(vitrine?.shopEnabled).toBe(false);
+    expect(await loadPublicShop(`saas-s-${run}`)).toBeNull();
+  });
+
+  it("stocke et sert la bannière publique dans le contexte de la salle", async () => {
+    const settings = tenantSettingsSchema.parse({
+      name: "Forfait test",
+      phone: "",
+      email: "",
+      address: "",
+      commune: "",
+      city: "",
+      description: "",
+      facebook: "",
+      instagram: "",
+      tiktok: "",
+      website: "",
+      publicHeroTitle: "Bougez avec nous",
+      publicLandingSectionType: "FAQ",
+      publicLandingEntries: "Quels horaires ? | Du lundi au samedi.",
+    });
+    const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0x00]);
+    await inT((tx) =>
+      updateTenantSettings(tx, T, settings, readOpeningHours(null), { bytes, mimeType: "image/jpeg" }),
+    );
+
+    const image = await loadPublicHeroImage(`saas-t-${run}`);
+    expect(image?.mimeType).toBe("image/jpeg");
+    expect(Array.from(image?.bytes ?? [])).toEqual(Array.from(bytes));
+
+    await inT((tx) => updateTenantSettings(tx, T, settings, readOpeningHours(null), null));
+    expect(await loadPublicHeroImage(`saas-t-${run}`)).toBeNull();
   });
 
   it("sans module WhatsApp/SMS : la notification reste dans l'application", async () => {

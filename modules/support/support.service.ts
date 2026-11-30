@@ -347,15 +347,14 @@ export async function listPlatformTickets(tx: Tx, filter: PlatformTicketFilter) 
 
 /** Indicateurs du support pour le tableau de bord ZahDigit. */
 export async function supportKpis(tx: Tx, now = new Date()) {
-  const [toHandle, urgent, waiting, answered] = await Promise.all([
-    tx.supportTicket.count({ where: { status: { in: ["OPEN", "IN_PROGRESS"] } } }),
-    tx.supportTicket.count({ where: { status: { in: ["OPEN", "IN_PROGRESS"] }, priority: "URGENT" } }),
-    tx.supportTicket.count({ where: { status: "WAITING_CUSTOMER" } }),
-    tx.supportTicket.findMany({
-      where: { firstResponseAt: { not: null }, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } },
-      select: { createdAt: true, firstResponseAt: true },
-    }),
-  ]);
+  // Séquentiel : une transaction n'exécute qu'une requête à la fois (Promise.all cassera avec pg@9).
+  const toHandle = await tx.supportTicket.count({ where: { status: { in: ["OPEN", "IN_PROGRESS"] } } });
+  const urgent = await tx.supportTicket.count({ where: { status: { in: ["OPEN", "IN_PROGRESS"] }, priority: "URGENT" } });
+  const waiting = await tx.supportTicket.count({ where: { status: "WAITING_CUSTOMER" } });
+  const answered = await tx.supportTicket.findMany({
+    where: { firstResponseAt: { not: null }, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } },
+    select: { createdAt: true, firstResponseAt: true },
+  });
   const hours = answered.map((t) => (t.firstResponseAt!.getTime() - t.createdAt.getTime()) / 3_600_000);
   return {
     toHandle,

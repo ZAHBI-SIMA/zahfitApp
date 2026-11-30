@@ -27,6 +27,8 @@ export type NavItem = {
   feature?: SaasFeature;
   /** Sprint prévu : l'entrée est affichée, désactivée, avec un badge « bientôt ». */
   plannedSprint?: number;
+  /** Pages secondaires accessibles depuis cette entrée. */
+  children?: NavItem[];
 };
 
 /**
@@ -36,7 +38,12 @@ export type NavItem = {
 export const NAVIGATION: Record<Space, NavItem[]> = {
   "super-admin": [
     { href: "/super-admin", label: "Tableau de bord", icon: "dashboard" },
-    { href: "/super-admin/salles", label: "Salles clientes", icon: "building" },
+    {
+      href: "/super-admin/salles",
+      label: "Salles clientes",
+      icon: "building",
+      children: [{ href: "/super-admin/salles/nouveau", label: "Ajouter une salle", icon: "building" }],
+    },
     { href: "/super-admin/forfaits", label: "Forfaits SaaS", icon: "card" },
     { href: "/super-admin/facturation", label: "Facturation", icon: "wallet" },
     { href: "/super-admin/support", label: "Support", icon: "help" },
@@ -44,16 +51,66 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
   ],
   admin: [
     { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
-    { href: "/admin/adherents", label: "Adhérents", icon: "users", permission: "members.read" },
+    {
+      href: "/admin/adherents",
+      label: "Adhérents",
+      icon: "users",
+      permission: "members.read",
+      children: [
+        { href: "/admin/adherents/nouveau", label: "Nouvel adhérent", icon: "users", permission: "members.write" },
+        { href: "/admin/adherents/import", label: "Importer", icon: "users", permission: "members.write" },
+      ],
+    },
     { href: "/admin/abonnements", label: "Abonnements", icon: "calendar", permission: "subscriptions.read" },
-    { href: "/admin/formules", label: "Formules", icon: "card", permission: "plans.manage" },
+    {
+      href: "/admin/formules",
+      label: "Formules",
+      icon: "card",
+      permission: "plans.manage",
+      children: [{ href: "/admin/formules/nouveau", label: "Nouvelle formule", icon: "card", permission: "plans.manage" }],
+    },
     { href: "/admin/paiements", label: "Paiements", icon: "wallet", permission: "payments.read" },
     { href: "/admin/caisse", label: "Caisse", icon: "wallet", permission: "finance.reports.read" },
     { href: "/admin/depenses", label: "Dépenses", icon: "card", permission: "expenses.manage" },
-    { href: "/admin/planning", label: "Planning", icon: "calendar", permission: "classes.read" },
+    {
+      href: "/admin/planning",
+      label: "Planning",
+      icon: "calendar",
+      permission: "classes.read",
+      children: [
+        { href: "/admin/planning/cours", label: "Cours réguliers", icon: "calendar", permission: "classes.manage" },
+        {
+          href: "/admin/planning/cours/nouveau",
+          label: "Nouveau cours",
+          icon: "calendar",
+          permission: "classes.manage",
+        },
+        {
+          href: "/admin/planning/seance/nouvelle",
+          label: "Nouvelle séance",
+          icon: "calendar",
+          permission: "classes.manage",
+        },
+      ],
+    },
     { href: "/admin/acces", label: "Fréquentation", icon: "qr", permission: "access.scan" },
     { href: "/admin/messages", label: "Messages", icon: "bell", permission: "tenant.settings.manage", feature: "MESSAGING" },
-    { href: "/admin/boutique", label: "Boutique", icon: "card", permission: "finance.reports.read", feature: "SHOP" },
+    {
+      href: "/admin/boutique",
+      label: "Boutique",
+      icon: "card",
+      permission: "finance.reports.read",
+      feature: "SHOP",
+      children: [
+        {
+          href: "/admin/boutique/ventes",
+          label: "Ventes",
+          icon: "card",
+          permission: "finance.reports.read",
+          feature: "SHOP",
+        },
+      ],
+    },
     { href: "/admin/statistiques", label: "Statistiques", icon: "chart", permission: "finance.reports.read", feature: "ADVANCED_REPORTS" },
     { href: "/admin/equipe", label: "Équipe", icon: "shield", permission: "staff.manage" },
     { href: "/admin/forfait", label: "Mon forfait", icon: "shield", permission: "tenant.settings.manage" },
@@ -63,7 +120,15 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
   ],
   reception: [
     { href: "/reception", label: "Accueil", icon: "dashboard" },
-    { href: "/reception/adherents", label: "Adhérents", icon: "users", permission: "members.read" },
+    {
+      href: "/reception/adherents",
+      label: "Adhérents",
+      icon: "users",
+      permission: "members.read",
+      children: [
+        { href: "/reception/adherents/nouveau", label: "Nouvel adhérent", icon: "users", permission: "members.write" },
+      ],
+    },
     { href: "/reception/abonnements", label: "Abonnements", icon: "calendar", permission: "subscriptions.read" },
     { href: "/reception/scan", label: "Contrôle d'accès", icon: "qr", permission: "access.scan" },
     { href: "/reception/planning", label: "Planning", icon: "calendar", permission: "classes.read" },

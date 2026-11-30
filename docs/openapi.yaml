@@ -1,0 +1,316 @@
+openapi: 3.1.0
+info:
+  title: ZAHFIT — API HTTP
+  version: "1.0"
+  summary: Routes HTTP de ZAHFIT (sonde, tâches planifiées, webhooks, documents et exports).
+  description: |
+    L'interface de ZAHFIT passe par des Server Actions (non exposées comme API publique).
+    Ce document décrit les seules routes HTTP : supervision, tâches planifiées,
+    notifications des prestataires (webhooks), téléchargement de documents et exports.
+
+    Authentification :
+    - **cronSecret** : en-tête `Authorization: Bearer <CRON_SECRET>` (comparaison à temps constant).
+    - **session** : cookie de session de l'application (Better Auth). Le RLS de la base limite
+      toujours les données à la salle de la session.
+    - **Webhooks** : signature HMAC du prestataire, vérifiée sur le corps brut.
+servers:
+  - url: https://{domaine}
+    variables:
+      domaine:
+        default: app.zahfit.example
+tags:
+  - name: Supervision
+  - name: Tâches planifiées
+  - name: Webhooks
+  - name: Documents
+  - name: Exports
+
+# Réponses communes (ancres YAML réutilisées plus bas).
+x-shared:
+  cron-responses: &cron
+    "200": { description: Tâche exécutée ; résumé en JSON. }
+    "401": { description: Secret absent ou incorrect. }
+    "500": { description: La tâche a échoué (cause dans les journaux et sur /statut). }
+    "503": { description: "`CRON_SECRET` non configuré sur le serveur." }
+  pdf-responses: &pdf
+    "200":
+      description: Document PDF.
+      content: { application/pdf: {} }
+    "403": { description: Session absente ou permission insuffisante. }
+    "404": { description: Document introuvable (ou d'une autre salle). }
+  csv-responses: &csv
+    "200":
+      description: Fichier CSV (séparateur « ; », UTF-8 avec BOM, s'ouvre dans Excel).
+      content: { text/csv: {} }
+    "403": { description: Permission insuffisante, ou accès du support en cours. }
+
+paths:
+  /api/sante:
+    get:
+      tags: [Supervision]
+      summary: Sonde de disponibilité
+      description: Une requête par minute depuis le moniteur externe. Aucune donnée de salle.
+      responses:
+        "200":
+          description: Base opérationnelle (`ok`, ou `degraded` si une tâche planifiée est en retard ou en échec).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Base de données indisponible (`down`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /api/cron/paiements:
+    get:
+      tags: [Tâches planifiées]
+      summary: Rapprochement des paiements en ligne (toutes les 5 minutes)
+      security: [{ cronSecret: [] }]
+      responses: *cron
+  /api/cron/notifications:
+    get:
+      tags: [Tâches planifiées]
+      summary: Rappels d'échéance et e-mails en attente (toutes les heures)
+      security: [{ cronSecret: [] }]
+      responses: *cron
+  /api/cron/planning:
+    get:
+      tags: [Tâches planifiées]
+      summary: Prolongation du planning des cours réguliers (chaque jour)
+      security: [{ cronSecret: [] }]
+      responses: *cron
+  /api/cron/facturation:
+    get:
+      tags: [Tâches planifiées]
+      summary: Facturation ZahDigit — essais, factures, relances, lecture seule, suspension (chaque jour)
+      security: [{ cronSecret: [] }]
+      responses: *cron
+
+  /api/webhooks/paiements/{provider}:
+    post:
+      tags: [Webhooks]
+      summary: Notification de paiement du prestataire (paiements des adhérents et factures ZahDigit)
+      description: |
+        Seule source de vérité d'un paiement en ligne. La signature porte sur le corps BRUT.
+        Traitement idempotent : une notification rejouée ne produit aucun effet ; un montant
+        différent de celui attendu n'active rien et est journalisé.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, examples: [sandbox] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Format propre au prestataire. }
+      responses:
+        "200":
+          description: Notification traitée ou doublon.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { type: boolean }
+                  outcome:
+                    type: string
+                    enum: [confirmed, failed, already, pending, amount_mismatch, duplicate, unknown_payment]
+        "401":
+          description: Signature invalide.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Prestataire inconnu.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Erreur temporaire — le prestataire renverra la notification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/webhooks/whatsapp:
+    get:
+      tags: [Webhooks]
+      summary: Vérification de l'abonnement Meta (configuration)
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string, const: subscribe } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Renvoie `hub.challenge` en texte brut.
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Jeton de vérification incorrect.
+          content:
+            text/plain:
+              schema: { type: string }
+    post:
+      tags: [Webhooks]
+      summary: Statuts de livraison et réponses des adhérents (dont STOP)
+      parameters:
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Format de notification Meta contenant `entry`, `changes` et les statuts ou messages reçus.
+      responses:
+        "200":
+          description: Nombre de statuts appliqués et de désinscriptions traitées.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statuses, optOuts]
+                properties:
+                  statuses: { type: integer, minimum: 0 }
+                  optOuts: { type: integer, minimum: 0 }
+        "401":
+          description: Signature invalide.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "400":
+          description: Corps JSON invalide.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Erreur temporaire — Meta renverra la notification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/recus/{id}:
+    get:
+      tags: [Documents]
+      summary: Reçu de paiement (PDF)
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: *pdf
+  /api/ventes/{id}:
+    get:
+      tags: [Documents]
+      summary: Ticket de vente boutique (PDF)
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: *pdf
+  /api/caisse/{id}:
+    get:
+      tags: [Documents]
+      summary: Z de caisse d'une session clôturée (PDF)
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: *pdf
+  /api/depenses/pieces/{id}:
+    get:
+      tags: [Documents]
+      summary: Justificatif d'une dépense (image ou PDF)
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Fichier d'origine. }
+        "403": { description: Session absente ou permission insuffisante. }
+        "404": { description: Pièce introuvable (ou d'une autre salle). }
+  /api/factures-zahdigit/{id}:
+    get:
+      tags: [Documents]
+      summary: Facture ZahDigit d'une salle (PDF)
+      description: Super Admin, ou administrateur de la salle facturée.
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: *pdf
+
+  /api/exports/paiements:
+    get:
+      tags: [Exports]
+      summary: Paiements d'une période (CSV)
+      description: Permission `finance.reports.read`. Export journalisé. Indisponible pendant un accès du support.
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Periode" }]
+      responses: *csv
+  /api/exports/depenses:
+    get:
+      tags: [Exports]
+      summary: Dépenses d'une période (CSV)
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Periode" }]
+      responses: *csv
+  /api/exports/caisse:
+    get:
+      tags: [Exports]
+      summary: Mouvements d'espèces d'une période (CSV)
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/Periode" }]
+      responses: *csv
+
+components:
+  securitySchemes:
+    cronSecret:
+      type: http
+      scheme: bearer
+      description: Valeur de `CRON_SECRET`.
+    session:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Periode:
+      name: periode
+      in: query
+      schema:
+        type: string
+        enum: [jour, 7j, mois, mois-precedent]
+        default: jour
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Health:
+      type: object
+      required: [status, checkedAt, version, database, services, jobs]
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        checkedAt: { type: string, format: date-time }
+        version: { type: string }
+        database:
+          type: object
+          properties:
+            up: { type: boolean }
+            latencyMs: { type: [integer, "null"] }
+        services:
+          type: object
+          properties:
+            onlinePayments: { type: boolean }
+            email: { type: boolean }
+            whatsapp: { type: boolean }
+        jobs:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string, enum: [paiements, notifications, planning, facturation] }
+              label: { type: string }
+              every: { type: string }
+              state: { type: string, enum: [ok, late, failing, never, unavailable] }
+              lastSucceededAt: { type: [string, "null"], format: date-time }
+              lastDurationMs: { type: [integer, "null"] }

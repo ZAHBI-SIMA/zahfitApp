@@ -7,6 +7,10 @@ import { checkbox, optionalText, requiredText } from "@/lib/validation";
 import { recordCashMovement } from "@/modules/cash/cash.service";
 
 type Actor = { tenantId: string; userId: string };
+export type ProductThumbnailUpload = {
+  bytes: Uint8Array;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+};
 
 /**
  * Boutique : catalogue, stock et ventes au comptoir.
@@ -85,6 +89,7 @@ export function listProducts(tx: Tx, { activeOnly = false } = {}) {
   return tx.product.findMany({
     where: activeOnly ? { isActive: true } : undefined,
     orderBy: [{ isActive: "desc" }, { category: "asc" }, { name: "asc" }],
+    include: { thumbnail: { select: { mimeType: true, updatedAt: true } } },
   });
 }
 
@@ -99,21 +104,51 @@ async function assertUniqueName(tx: Tx, name: string, exceptId?: string) {
   if (duplicate) throw new BusinessError("Un produit porte déjà ce nom.", "name");
 }
 
-export async function createProduct(tx: Tx, actor: Actor, input: z.infer<typeof productSchema>) {
+async function saveProductThumbnail(tx: Tx, actor: Actor, productId: string, thumbnail: ProductThumbnailUpload) {
+  await tx.productThumbnail.upsert({
+    where: { productId },
+    create: {
+      productId,
+      tenantId: actor.tenantId,
+      mimeType: thumbnail.mimeType,
+      data: new Uint8Array(thumbnail.bytes),
+    },
+    update: { mimeType: thumbnail.mimeType, data: new Uint8Array(thumbnail.bytes) },
+  });
+}
+
+export async function createProduct(
+  tx: Tx,
+  actor: Actor,
+  input: z.infer<typeof productSchema>,
+  thumbnail?: ProductThumbnailUpload,
+) {
   await assertUniqueName(tx, input.name);
   const product = await tx.product.create({ data: { ...input, tenantId: actor.tenantId } });
+  if (thumbnail) await saveProductThumbnail(tx, actor, product.id, thumbnail);
   await audit(tx, {
     tenantId: actor.tenantId,
     actorUserId: actor.userId,
     action: "product.create",
     entityType: "product",
     entityId: product.id,
-    after: { name: input.name, priceXof: input.priceXof, trackStock: input.trackStock },
+    after: {
+      name: input.name,
+      priceXof: input.priceXof,
+      trackStock: input.trackStock,
+      ...(thumbnail ? { hasThumbnail: true } : {}),
+    },
   });
   return product;
 }
 
-export async function updateProduct(tx: Tx, actor: Actor, productId: string, input: z.infer<typeof productSchema>) {
+export async function updateProduct(
+  tx: Tx,
+  actor: Actor,
+  productId: string,
+  input: z.infer<typeof productSchema>,
+  thumbnail?: ProductThumbnailUpload | null,
+) {
   const before = await tx.product.findUnique({ where: { id: productId } });
   if (!before) throw new BusinessError("Produit introuvable.");
   await assertUniqueName(tx, input.name, productId);
@@ -121,6 +156,8 @@ export async function updateProduct(tx: Tx, actor: Actor, productId: string, inp
     throw new BusinessError("Remettez d'abord le stock à 0 (ajustement) avant d'arrêter le suivi.", "trackStock");
   }
   const product = await tx.product.update({ where: { id: productId }, data: input });
+  if (thumbnail) await saveProductThumbnail(tx, actor, productId, thumbnail);
+  else if (thumbnail === null) await tx.productThumbnail.deleteMany({ where: { tenantId: actor.tenantId, productId } });
   await audit(tx, {
     tenantId: actor.tenantId,
     actorUserId: actor.userId,
@@ -128,7 +165,12 @@ export async function updateProduct(tx: Tx, actor: Actor, productId: string, inp
     entityType: "product",
     entityId: productId,
     before: { name: before.name, priceXof: before.priceXof, isActive: before.isActive },
-    after: { name: input.name, priceXof: input.priceXof, isActive: input.isActive },
+    after: {
+      name: input.name,
+      priceXof: input.priceXof,
+      isActive: input.isActive,
+      ...(thumbnail === undefined ? {} : { hasThumbnail: Boolean(thumbnail) }),
+    },
   });
   return product;
 }

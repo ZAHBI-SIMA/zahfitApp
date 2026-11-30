@@ -117,22 +117,50 @@ export async function updateTenantSettings(
   actor: { tenantId: string; userId: string },
   input: TenantSettingsInput,
   openingHours: OpeningHours,
+  heroImage?: { bytes: Uint8Array; mimeType: "image/jpeg" | "image/png" | "image/webp" } | null,
 ) {
-  const { facebook, instagram, tiktok, website, ...identity } = input;
+  const { facebook, instagram, tiktok, website, publicLandingItems, ...settings } = input;
   const socials = Object.fromEntries(
     Object.entries({ facebook, instagram, tiktok, website }).filter(([, v]) => v),
   ) as Prisma.InputJsonObject;
 
   await tx.tenant.update({
     where: { id: actor.tenantId },
-    data: { ...identity, socials, openingHours },
+    data: {
+      ...settings,
+      publicLandingItems,
+      socials,
+      openingHours,
+    },
   });
+  if (heroImage) {
+    await tx.tenantPublicHeroImage.upsert({
+      where: { tenantId: actor.tenantId },
+      create: {
+        tenantId: actor.tenantId,
+        mimeType: heroImage.mimeType,
+        data: new Uint8Array(heroImage.bytes),
+      },
+      update: {
+        mimeType: heroImage.mimeType,
+        data: new Uint8Array(heroImage.bytes),
+      },
+    });
+  } else if (heroImage === null) {
+    await tx.tenantPublicHeroImage.deleteMany({ where: { tenantId: actor.tenantId } });
+  }
   await audit(tx, {
     tenantId: actor.tenantId,
     actorUserId: actor.userId,
     action: "tenant.settings.update",
     entityType: "tenant",
     entityId: actor.tenantId,
-    after: { name: identity.name },
+    after: {
+      name: settings.name,
+      publicHeroTitle: settings.publicHeroTitle,
+      publicLandingSectionType: settings.publicLandingSectionType,
+      publicLandingItemsCount: publicLandingItems.length,
+      ...(heroImage === undefined ? {} : { publicHeroImage: heroImage ? heroImage.mimeType : null }),
+    },
   });
 }

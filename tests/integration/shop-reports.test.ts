@@ -10,13 +10,16 @@ import { createMember } from "@/modules/members/members.service";
 import { createSelfRenewalLink, memberActivity, updateMyConsents } from "@/modules/members/member-space.service";
 import { createPlan } from "@/modules/plans/plans.service";
 import { comparePeriods, retentionCohorts, revenueByPlan, topProducts } from "@/modules/reports/reports.service";
+import { loadPublicProductThumbnail, loadPublicShop } from "@/modules/payments/online.service";
 import {
   adjustStock,
   createProduct,
   createSale,
+  listProducts,
   productSchema,
   restockProduct,
   saleSchema,
+  updateProduct,
   voidSale,
 } from "@/modules/shop/shop.service";
 import { todayCalendar } from "@/modules/subscriptions/dates";
@@ -30,6 +33,7 @@ const MEMBER_USER = `shop-mbr-${run}`;
 const inA = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(A.tenantId, A.userId, fn);
 const TODAY = todayCalendar();
 const RANGE = { from: TODAY, to: new Date(TODAY.getTime() + 86_400_000) };
+const PNG_BYTES = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 let memberId = "";
 let memberCode = "";
@@ -150,6 +154,31 @@ describe("Catalogue et stock", () => {
     await expect(inA((tx) => tx.product.update({ where: { id: gourde }, data: { stockQty: 999 } }))).rejects.toThrow();
     await expect(inA((tx) => tx.stockMovement.deleteMany({ where: { productId: gourde } }))).rejects.toThrow();
     expect(await stockOf(gourde)).toBe(8);
+  });
+
+  it("stocke, expose publiquement pour le bon produit et retire une miniature", async () => {
+    await inA((tx) =>
+      updateProduct(tx, A, gourde, product("Gourde ZAHFIT", 3_000), {
+        bytes: PNG_BYTES,
+        mimeType: "image/png",
+      }),
+    );
+
+    const publicImage = await loadPublicProductThumbnail(`shop-a-${run}`, gourde);
+    expect(publicImage).toMatchObject({ mimeType: "image/png" });
+    expect(publicImage?.bytes).toEqual(PNG_BYTES);
+    const listedProduct = (await inA((tx) => listProducts(tx))).find((item) => item.id === gourde);
+    expect(listedProduct?.thumbnail).toMatchObject({ mimeType: "image/png" });
+    const publicShop = await loadPublicShop(`shop-a-${run}`);
+    expect(publicShop?.products.find((item) => item.id === gourde)?.thumbnail?.updatedAt).toBeInstanceOf(Date);
+    expect(await withTenant(B.tenantId, B.userId, (tx) => tx.productThumbnail.count())).toBe(0);
+
+    await inA((tx) => tx.product.update({ where: { id: gourde }, data: { isActive: false } }));
+    expect(await loadPublicProductThumbnail(`shop-a-${run}`, gourde)).toBeNull();
+    await inA((tx) => tx.product.update({ where: { id: gourde }, data: { isActive: true } }));
+
+    await inA((tx) => updateProduct(tx, A, gourde, product("Gourde ZAHFIT", 3_000), null));
+    expect(await loadPublicProductThumbnail(`shop-a-${run}`, gourde)).toBeNull();
   });
 });
 

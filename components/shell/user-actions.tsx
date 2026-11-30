@@ -5,6 +5,7 @@ import { useState } from "react";
 import { LogOut, Moon, Sun } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function ThemeToggle() {
   const toggle = () => {
@@ -25,7 +26,7 @@ export function ThemeToggle() {
   );
 }
 
-export function SignOutButton() {
+export function SignOutButton({ className }: { className?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -37,7 +38,7 @@ export function SignOutButton() {
   };
 
   return (
-    <Button variant="ghost" size="sm" onClick={signOut} disabled={pending}>
+    <Button variant="ghost" size="sm" className={cn(className)} onClick={signOut} disabled={pending}>
       <LogOut className="size-4" aria-hidden />
       Déconnexion
     </Button>
