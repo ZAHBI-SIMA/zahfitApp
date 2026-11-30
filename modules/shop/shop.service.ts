@@ -34,6 +34,25 @@ const optionalAmount = z
   .transform((v) => (v?.trim() ? Number(v.replace(/[^\d]/g, "")) : null))
   .refine((n) => n === null || (Number.isInteger(n) && n <= 10_000_000), "Montant invalide.");
 
+/**
+ * Catalogue montré aux clients (page publique et espace adhérent) : articles
+ * en vente, sans coût d'achat ni quantité en stock. Contexte de la salle requis.
+ */
+export function listCatalogue(tx: Tx) {
+  return tx.product.findMany({
+    where: { isActive: true },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      priceXof: true,
+      thumbnail: { select: { updatedAt: true } },
+    },
+  });
+}
+export type CatalogueProduct = Awaited<ReturnType<typeof listCatalogue>>[number];
+
 export const productSchema = z.object({
   name: requiredText("Le nom", 80),
   category: optionalText(40),
@@ -177,7 +196,33 @@ export async function updateProduct(
 
 // --- Stock -----------------------------------------------------------------------
 
-async function lockProducts(tx: Tx, ids: string[]) {
+/** « Vendeur » d'une vente réglée en ligne (aucun utilisateur au comptoir). */
+export const ONLINE_SELLER = "online";
+
+/**
+ * Quantités réservées par les commandes en cours (non encore vendues), pour ne
+ * pas vendre deux fois le dernier article. Les commandes expirées ne réservent
+ * plus ; une commande payée en ligne réserve jusqu'à sa remise.
+ */
+export async function reservedQuantities(tx: Tx, productIds: string[], exceptOrderId?: string, now = new Date()) {
+  const lines = await tx.shopOrderLine.findMany({
+    where: {
+      productId: { in: productIds },
+      order: {
+        saleId: null,
+        status: { in: ["AWAITING_PAYMENT", "TO_COLLECT"] },
+        OR: [{ expiresAt: { gt: now } }, { paymentMode: "ONLINE", status: "TO_COLLECT" }],
+        ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}),
+      },
+    },
+    select: { productId: true, quantity: true },
+  });
+  const reserved = new Map<string, number>();
+  for (const l of lines) reserved.set(l.productId, (reserved.get(l.productId) ?? 0) + l.quantity);
+  return reserved;
+}
+
+export async function lockProducts(tx: Tx, ids: string[]) {
   // Ordre fixe : deux ventes simultanées verrouillent dans le même ordre (pas d'interblocage).
   const sorted = [...new Set(ids)].sort();
   await tx.$executeRaw`SELECT 1 FROM products WHERE id = ANY(${sorted}::uuid[]) ORDER BY id FOR UPDATE`;
@@ -258,7 +303,13 @@ export async function listStockMovements(tx: Tx, take = 50) {
  * Vente au comptoir. Le navigateur n'envoie que des identifiants et des
  * quantités : les prix sont relus en base puis FIGÉS dans les lignes.
  */
-export async function createSale(tx: Tx, actor: Actor, input: z.infer<typeof saleSchema>) {
+export async function createSale(
+  tx: Tx,
+  actor: Actor,
+  input: z.infer<typeof saleSchema>,
+  /** Encaissement d'une commande adhérent : son adhérent et les prix figés à la commande. */
+  order?: { id: string; memberId: string; prices: Map<string, number> },
+) {
   // Lignes en double (même produit ajouté deux fois) : regroupées.
   const quantities = new Map<string, number>();
   for (const l of input.lines) quantities.set(l.productId, (quantities.get(l.productId) ?? 0) + l.quantity);
@@ -266,18 +317,24 @@ export async function createSale(tx: Tx, actor: Actor, input: z.infer<typeof sal
   await lockProducts(tx, [...quantities.keys()]);
   const products = await tx.product.findMany({ where: { id: { in: [...quantities.keys()] } } });
   if (products.length !== quantities.size) throw new BusinessError("Un article du panier n'existe plus.");
+  const reserved = await reservedQuantities(tx, [...quantities.keys()], order?.id);
   for (const p of products) {
     const qty = quantities.get(p.id)!;
-    if (!p.isActive) throw new BusinessError(`« ${p.name} » n'est plus en vente.`);
-    if (p.trackStock && p.stockQty < qty) {
-      throw new BusinessError(`Stock insuffisant pour « ${p.name} » : ${p.stockQty} disponible(s).`);
+    if (!p.isActive && !order) throw new BusinessError(`« ${p.name} » n'est plus en vente.`);
+    const held = reserved.get(p.id) ?? 0;
+    if (p.trackStock && p.stockQty - held < qty) {
+      throw new BusinessError(
+        `Stock insuffisant pour « ${p.name} » : ${Math.max(0, p.stockQty - held)} disponible(s)` +
+          (held ? ` (${held} réservé(s) par des commandes).` : "."),
+      );
     }
   }
-  const total = products.reduce((s, p) => s + p.priceXof * quantities.get(p.id)!, 0);
+  const priceOf = (p: { id: string; priceXof: number }) => order?.prices.get(p.id) ?? p.priceXof;
+  const total = products.reduce((s, p) => s + priceOf(p) * quantities.get(p.id)!, 0);
   if (total <= 0) throw new BusinessError("Le total de la vente doit être supérieur à 0.");
 
-  let memberId: string | null = null;
-  if (input.memberCode) {
+  let memberId: string | null = order?.memberId ?? null;
+  if (!order && input.memberCode) {
     const member = await tx.member.findFirst({
       where: { code: { equals: input.memberCode.trim(), mode: "insensitive" } },
       select: { id: true },
@@ -309,9 +366,9 @@ export async function createSale(tx: Tx, actor: Actor, input: z.infer<typeof sal
       saleId: sale.id,
       productId: p.id,
       productName: p.name,
-      unitPriceXof: p.priceXof,
+      unitPriceXof: priceOf(p),
       quantity: quantities.get(p.id)!,
-      lineTotalXof: p.priceXof * quantities.get(p.id)!,
+      lineTotalXof: priceOf(p) * quantities.get(p.id)!,
     })),
   });
   const tracked = products.filter((p) => p.trackStock);
@@ -405,7 +462,7 @@ export async function listSales(tx: Tx, range: { from: Date; to: Date }) {
   const completed = sales.filter((s) => s.status === "COMPLETED");
   const revenue = completed.reduce((s, x) => s + x.totalXof, 0);
   return {
-    rows: sales.map((s) => ({ ...s, soldByName: names.get(s.soldById) ?? "—" })),
+    rows: sales.map((s) => ({ ...s, soldByName: names.get(s.soldById) ?? (s.soldById === ONLINE_SELLER ? "En ligne" : "—") })),
     totals: {
       revenue,
       count: completed.length,
@@ -418,7 +475,7 @@ export async function loadSale(tx: Tx, saleId: string) {
   const sale = await tx.sale.findUnique({ where: { id: saleId }, include: saleInclude });
   if (!sale) return null;
   const seller = await tx.user.findUnique({ where: { id: sale.soldById }, select: { name: true } });
-  return { ...sale, soldByName: seller?.name ?? "—" };
+  return { ...sale, soldByName: seller?.name ?? (sale.soldById === ONLINE_SELLER ? "En ligne" : "—") };
 }
 
 export type LoadedSale = NonNullable<Awaited<ReturnType<typeof loadSale>>>;

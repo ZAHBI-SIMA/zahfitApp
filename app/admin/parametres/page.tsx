@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { TenantSettingsForm } from "@/components/tenants/tenant-forms";
+import { BrandingForm } from "@/components/tenants/branding-form";
+import { logoUrl } from "@/components/tenants/tenant-brand";
 import { BillingSettingsForm } from "@/components/payments/payment-forms";
 import { AccessSettingsForm } from "@/components/access/access-forms";
 import { BookingSettingsForm } from "@/components/bookings/booking-forms";
@@ -19,7 +21,7 @@ export default async function SettingsPage() {
   const tenant = await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
     tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenant.id },
-      include: { publicHeroImage: { select: { mimeType: true } } },
+      include: { publicHeroImage: { select: { mimeType: true } }, logo: { select: { updatedAt: true } } },
     }),
   );
 
@@ -38,6 +40,19 @@ export default async function SettingsPage() {
           Voir la page publique
         </Link>
       </PageHeader>
+      <section className="mb-6 max-w-4xl rounded-xl border bg-card p-5" aria-labelledby="charte">
+        <h2 id="charte" className="mb-1 text-sm font-medium">
+          Charte graphique et logo
+        </h2>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Appliqués à votre page publique et aux espaces de votre salle (administration, réception, coach, adhérent).
+        </p>
+        <BrandingForm
+          tenantName={tenant.name}
+          colors={{ primary: tenant.brandPrimaryColor, accent: tenant.brandAccentColor }}
+          logoSrc={tenant.logo ? logoUrl(tenant.slug, tenant.logo.updatedAt) : null}
+        />
+      </section>
       <div className="max-w-4xl rounded-xl border bg-card p-5">
         <TenantSettingsForm
           tenant={tenant}

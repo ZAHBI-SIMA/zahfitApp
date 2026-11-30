@@ -12,6 +12,8 @@ import { findRenewalLink } from "@/modules/messaging/renewal-links";
 import { todayCalendar } from "@/modules/subscriptions/dates";
 import { activateIfPaid, assignSubscription, cancelSubscription } from "@/modules/subscriptions/subscriptions.service";
 import { assertTenantFeature, tenantHasFeature } from "@/modules/saas/saas.service";
+import { listCatalogue } from "@/modules/shop/shop.service";
+import { applyShopPaymentStatus } from "@/modules/shop/orders.service";
 import { applySaasPaymentStatus, findSaasPaymentByRef } from "@/modules/billing/billing.service";
 
 /** Une tentative de paiement en ligne non confirmée expire au bout de 30 minutes. */
@@ -51,6 +53,7 @@ export async function loadPublicTenant(slug: string) {
         publicHeroImage: { select: { mimeType: true } },
         publicLandingSectionType: true,
         publicLandingItems: true,
+        logo: { select: { updatedAt: true } },
         updatedAt: true,
       },
     }),
@@ -84,22 +87,30 @@ export async function loadPublicShop(slug: string) {
   if (!tenantId) return null;
   return inTenant(tenantId, async (tx) => {
     if (!(await tenantHasFeature(tx, tenantId, "SHOP"))) return null;
-    const [tenant, products] = await Promise.all([
-      tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { slug: true, name: true, phone: true, email: true } }),
-      tx.product.findMany({
-        where: { isActive: true },
-        orderBy: [{ category: "asc" }, { name: "asc" }],
-        select: {
-          id: true,
-          name: true,
-          category: true,
-          priceXof: true,
-          thumbnail: { select: { updatedAt: true } },
-        },
-      }),
-    ]);
-    return { tenant, products };
+    // Séquentiel : une transaction n'exécute qu'une requête à la fois.
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { slug: true, name: true, phone: true, email: true, logo: { select: { updatedAt: true } } },
+    });
+    return { tenant, products: await listCatalogue(tx) };
   });
+}
+
+/** Couleurs d'une salle pour ses pages publiques (null : salle inconnue ou suspendue). */
+export async function loadPublicBranding(slug: string) {
+  const tenantId = await resolvePublicTenant(slug);
+  if (!tenantId) return null;
+  return inTenant(tenantId, (tx) =>
+    tx.tenant.findUnique({ where: { id: tenantId }, select: { brandPrimaryColor: true, brandAccentColor: true } }),
+  );
+}
+
+export async function loadPublicLogo(slug: string) {
+  const tenantId = await resolvePublicTenant(slug);
+  if (!tenantId) return null;
+  return inTenant(tenantId, (tx) =>
+    tx.tenantLogo.findUnique({ where: { tenantId }, select: { data: true, mimeType: true } }),
+  );
 }
 
 export async function loadPublicProductThumbnail(slug: string, productId: string) {
@@ -382,6 +393,7 @@ export async function processWebhook(providerId: string, rawBody: string, header
   let stored: {
     eventRowId: string;
     payment: { id: string; tenantId: string } | null;
+    shop: { id: string; tenantId: string } | null;
     saas: { id: string; tenantId: string } | null;
   };
   try {
@@ -400,9 +412,16 @@ export async function processWebhook(providerId: string, rawBody: string, header
         where: { provider: provider.id, providerRef: event.providerRef },
         select: { id: true, tenantId: true },
       });
-      // Sinon : règlement d'une facture ZahDigit par une salle (même prestataire, même webhook).
-      const saas = payment ? null : await findSaasPaymentByRef(tx, provider.id, event.providerRef);
-      return { eventRowId: row.id, payment, saas };
+      // Sinon : commande boutique d'un adhérent, ou facture ZahDigit réglée par une salle
+      // (même prestataire, même webhook).
+      const shop = payment
+        ? null
+        : await tx.shopPayment.findFirst({
+            where: { provider: provider.id, providerRef: event.providerRef },
+            select: { id: true, tenantId: true },
+          });
+      const saas = payment || shop ? null : await findSaasPaymentByRef(tx, provider.id, event.providerRef);
+      return { eventRowId: row.id, payment, shop, saas };
     });
   } catch (error) {
     // Même notification reçue deux fois (y compris en parallèle) : sans effet.
@@ -414,10 +433,12 @@ export async function processWebhook(providerId: string, rawBody: string, header
 
   const result = stored.payment
     ? await applyProviderStatus(stored.payment.tenantId, stored.payment.id, event.status, event.amountXof)
-    : stored.saas
+    : stored.shop || stored.saas
       ? {
-          outcome: (await applySaasPaymentStatus(stored.saas.id, event.status, event.amountXof)).outcome,
-          // Facture ZahDigit : pas de reçu adhérent à envoyer.
+          outcome: stored.shop
+            ? (await applyShopPaymentStatus(stored.shop.tenantId, stored.shop.id, event.status, event.amountXof)).outcome
+            : (await applySaasPaymentStatus(stored.saas!.id, event.status, event.amountXof)).outcome,
+          // Commande boutique ou facture ZahDigit : pas de reçu d'abonnement à envoyer.
           receiptId: undefined as string | undefined,
           memberId: undefined as string | undefined,
         }

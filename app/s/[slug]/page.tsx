@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Logo } from "@/components/shell/logo";
+import { TenantLogoImage, logoUrl } from "@/components/tenants/tenant-brand";
 import { formatXof } from "@/lib/format";
 import { formatDuration } from "@/lib/labels";
 import { formatPhone } from "@/lib/phone";
@@ -38,7 +39,8 @@ async function PublicTenant({ params }: { params: Promise<{ slug: string }> }) {
     <main className="flex flex-1 flex-col">
       <header className="sticky top-0 z-20 border-b bg-background/95 px-5 backdrop-blur sm:px-8">
         <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 py-3">
-          <Link href={`/s/${tenant.slug}`} className="font-semibold tracking-tight">
+          <Link href={`/s/${tenant.slug}`} className="flex items-center gap-3 font-semibold tracking-tight">
+            {tenant.logo && <TenantLogoImage src={logoUrl(tenant.slug, tenant.logo.updatedAt)} name={tenant.name} />}
             {tenant.name}
           </Link>
           <nav aria-label="Navigation principale" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">

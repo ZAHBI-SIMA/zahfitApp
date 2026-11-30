@@ -89,24 +89,32 @@ export async function simulatePaymentAction(formData: FormData): Promise<void> {
       select: { id: true, amountXof: true, tenant: { select: { slug: true } } },
     }),
   );
-  // Facture ZahDigit réglée par une salle (même simulateur, même webhook).
-  const saas = payment
+  // Commande boutique d'un adhérent (même simulateur, même webhook).
+  const shop = payment
     ? null
     : await withDbContext({ platform: true }, (tx) =>
-        tx.saasPayment.findFirst({ where: { provider: "sandbox", providerRef }, select: { id: true, amountXof: true } }),
+        tx.shopPayment.findFirst({ where: { provider: "sandbox", providerRef }, select: { id: true, amountXof: true } }),
       );
-  if (!payment && !saas) throw new Error("Transaction de test introuvable.");
+  // Facture ZahDigit réglée par une salle.
+  const saas =
+    payment || shop
+      ? null
+      : await withDbContext({ platform: true }, (tx) =>
+          tx.saasPayment.findFirst({ where: { provider: "sandbox", providerRef }, select: { id: true, amountXof: true } }),
+        );
+  if (!payment && !shop && !saas) throw new Error("Transaction de test introuvable.");
 
   const body = JSON.stringify({
     eventId: randomUUID(),
     providerRef,
     status: outcome,
-    amountXof: payment?.amountXof ?? saas!.amountXof,
+    amountXof: payment?.amountXof ?? shop?.amountXof ?? saas!.amountXof,
   });
   await fetch(`${appUrl()}/api/webhooks/paiements/sandbox`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-zahfit-signature": signSandboxPayload(body) },
     body,
   });
-  redirect(payment ? `/s/${payment.tenant.slug}/paiement/${payment.id}` : `/facturation?paiement=${saas!.id}`);
+  if (payment) redirect(`/s/${payment.tenant.slug}/paiement/${payment.id}`);
+  redirect(shop ? `/member/boutique/commandes?paiement=${shop.id}` : `/facturation?paiement=${saas!.id}`);
 }

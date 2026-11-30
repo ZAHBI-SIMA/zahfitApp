@@ -42,6 +42,7 @@ export const PERMISSIONS = [
   "self.subscription",
   "self.payments",
   "self.bookings",
+  "self.shop", // panier et commandes boutique
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

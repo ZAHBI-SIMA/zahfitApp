@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { OnlineSignupForm } from "@/components/public/public-forms";
+import { TenantLogoImage, logoUrl } from "@/components/tenants/tenant-brand";
 import { formatXof } from "@/lib/format";
 import { formatDuration } from "@/lib/labels";
 import { loadPublicTenant } from "@/modules/payments/online.service";
@@ -35,7 +36,10 @@ async function Signup({
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-10">
-      <Link href={`/s/${slug}`} className="text-sm text-muted-foreground hover:underline">
+      <Link href={`/s/${slug}`} className="flex items-center gap-3 text-sm text-muted-foreground hover:underline">
+        {data.tenant.logo && (
+          <TenantLogoImage src={logoUrl(data.tenant.slug, data.tenant.logo.updatedAt)} name={data.tenant.name} />
+        )}
         ← {data.tenant.name}
       </Link>
       <div className="rounded-xl border bg-card p-5">

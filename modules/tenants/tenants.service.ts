@@ -111,6 +111,42 @@ export async function setTenantSuspended(
   });
 }
 
+export type LogoUpload = { bytes: Uint8Array; mimeType: "image/jpeg" | "image/png" | "image/webp" };
+
+/**
+ * Charte graphique et logo (contexte SALLE requis). `colors` null : retour aux
+ * couleurs ZAHFIT. `logo` : undefined = inchangé, null = retiré.
+ */
+export async function updateTenantBranding(
+  tx: Tx,
+  actor: { tenantId: string; userId: string },
+  colors: { primaryColor: string; accentColor: string } | null,
+  logo?: LogoUpload | null,
+) {
+  await tx.tenant.update({
+    where: { id: actor.tenantId },
+    data: { brandPrimaryColor: colors?.primaryColor ?? null, brandAccentColor: colors?.accentColor ?? null },
+  });
+  if (logo) {
+    const data = new Uint8Array(logo.bytes);
+    await tx.tenantLogo.upsert({
+      where: { tenantId: actor.tenantId },
+      create: { tenantId: actor.tenantId, mimeType: logo.mimeType, data },
+      update: { mimeType: logo.mimeType, data },
+    });
+  } else if (logo === null) {
+    await tx.tenantLogo.deleteMany({ where: { tenantId: actor.tenantId } });
+  }
+  await audit(tx, {
+    tenantId: actor.tenantId,
+    actorUserId: actor.userId,
+    action: "tenant.branding.update",
+    entityType: "tenant",
+    entityId: actor.tenantId,
+    after: { ...(colors ?? { colors: "zahfit" }), ...(logo === undefined ? {} : { logo: logo ? logo.mimeType : null }) },
+  });
+}
+
 /** Contexte SALLE requis (withTenant) : la salle modifie sa propre fiche. */
 export async function updateTenantSettings(
   tx: Tx,

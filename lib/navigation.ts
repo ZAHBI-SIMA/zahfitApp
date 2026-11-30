@@ -102,6 +102,7 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
       permission: "finance.reports.read",
       feature: "SHOP",
       children: [
+        { href: "/admin/boutique/commandes", label: "Commandes", icon: "card", permission: "shop.sell", feature: "SHOP" },
         {
           href: "/admin/boutique/ventes",
           label: "Ventes",
@@ -134,6 +135,7 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
     { href: "/reception/planning", label: "Planning", icon: "calendar", permission: "classes.read" },
     { href: "/reception/encaisser", label: "Encaisser", icon: "wallet", permission: "payments.collect" },
     { href: "/reception/boutique", label: "Boutique", icon: "card", permission: "shop.sell" },
+    { href: "/reception/commandes", label: "Commandes", icon: "bell", permission: "shop.sell" },
     { href: "/reception/caisse", label: "Caisse", icon: "wallet", permission: "cash.operate" },
   ],
   coach: [
@@ -145,6 +147,7 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
     { href: "/member", label: "Mon abonnement", icon: "card" },
     { href: "/member/qr", label: "Mon QR Code", icon: "qr", feature: "ACCESS_CONTROL" },
     { href: "/member/reservations", label: "Réservations", icon: "calendar", feature: "CLASSES" },
+    { href: "/member/boutique", label: "Boutique", icon: "card", feature: "SHOP" },
     { href: "/member/notifications", label: "Notifications", icon: "bell" },
     { href: "/member/historique", label: "Historique", icon: "calendar" },
     { href: "/member/profil", label: "Mon profil", icon: "user" },

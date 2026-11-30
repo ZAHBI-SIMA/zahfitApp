@@ -33,6 +33,7 @@ export const FEATURE_LABELS: Record<SaasFeature, string> = {
  * (voir `requireActionContext`). Les permissions du socle n'y figurent pas.
  */
 export const PERMISSION_FEATURE: Partial<Record<Permission, SaasFeature>> = {
+  "self.shop": "SHOP",
   "access.scan": "ACCESS_CONTROL",
   "classes.read": "CLASSES",
   "classes.manage": "CLASSES",

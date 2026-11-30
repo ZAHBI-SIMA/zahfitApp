@@ -149,58 +149,64 @@ enum MembershipStatus {
 }
 
 model Tenant {
-  id                  String       @id @default(uuid(7)) @db.Uuid
-  slug                String       @unique
-  name                String
-  status              TenantStatus @default(ACTIVE)
-  phone               String?
-  email               String?
-  address             String?
-  commune             String?
-  city                String?
-  timezone            String       @default("Africa/Abidjan")
-  currency            String       @default("XOF")
-  description         String?
-  publicHeroTitle     String?      @map("public_hero_title")
+  id                       String                   @id @default(uuid(7)) @db.Uuid
+  slug                     String                   @unique
+  name                     String
+  status                   TenantStatus             @default(ACTIVE)
+  phone                    String?
+  email                    String?
+  address                  String?
+  commune                  String?
+  city                     String?
+  timezone                 String                   @default("Africa/Abidjan")
+  currency                 String                   @default("XOF")
+  description              String?
+  publicHeroTitle          String?                  @map("public_hero_title")
   publicLandingSectionType PublicLandingSectionType @default(FAQ) @map("public_landing_section_type")
-  publicLandingItems  Json?        @map("public_landing_items")
+  publicLandingItems       Json?                    @map("public_landing_items")
   /// { "lun": "06:00-22:00", ..., "dim": null } — null = fermé
-  openingHours        Json?        @map("opening_hours")
+  openingHours             Json?                    @map("opening_hours")
   /// { "facebook": url, "instagram": url, "tiktok": url, "website": url }
-  socials             Json?
-  logoUrl             String?      @map("logo_url")
+  socials                  Json?
+  logoUrl                  String?                  @map("logo_url")
   /// Compteur des codes adhérents (ADH-000001…), incrémenté en transaction
-  memberSeq           Int          @default(0) @map("member_seq")
-  suspendedReason     String?      @map("suspended_reason")
+  memberSeq                Int                      @default(0) @map("member_seq")
+  suspendedReason          String?                  @map("suspended_reason")
   // Paramètres d'encaissement (permission billing.settings.manage)
   /// Compteur des reçus (REC-000001…), incrémenté en transaction : aucun trou
-  receiptSeq          Int          @default(0) @map("receipt_seq")
+  receiptSeq               Int                      @default(0) @map("receipt_seq")
   /// Paiement en plusieurs fois autorisé ?
-  allowPartialPayment Boolean      @default(false) @map("allow_partial_payment")
+  allowPartialPayment      Boolean                  @default(false) @map("allow_partial_payment")
   /// Part minimale (en %) à encaisser pour activer l'abonnement
-  minDepositPercent   Int          @default(100) @map("min_deposit_percent")
+  minDepositPercent        Int                      @default(100) @map("min_deposit_percent")
   /// Mention libre en bas des reçus (RCCM, n° compte contribuable…)
-  receiptFooter       String?      @map("receipt_footer")
+  receiptFooter            String?                  @map("receipt_footer")
   /// Anti-passback : délai minimal (minutes) entre deux entrées d'un même adhérent ; 0 = désactivé
-  antiPassbackMinutes Int          @default(60) @map("anti_passback_minutes")
+  antiPassbackMinutes      Int                      @default(60) @map("anti_passback_minutes")
   /// Réservations : ouverture N jours avant la séance, annulation libre jusqu'à N heures avant
-  bookingOpenDays     Int          @default(7) @map("booking_open_days")
-  bookingCancelHours  Int          @default(2) @map("booking_cancel_hours")
+  bookingOpenDays          Int                      @default(7) @map("booking_open_days")
+  bookingCancelHours       Int                      @default(2) @map("booking_cancel_hours")
   /// Canaux payants activés par la salle (coût par message)
-  whatsappEnabled     Boolean      @default(false) @map("whatsapp_enabled")
-  smsEnabled          Boolean      @default(false) @map("sms_enabled")
+  whatsappEnabled          Boolean                  @default(false) @map("whatsapp_enabled")
+  smsEnabled               Boolean                  @default(false) @map("sms_enabled")
   /// Caisse : encaissement en espèces refusé tant qu'aucune caisse n'est ouverte
-  cashSessionRequired Boolean      @default(false) @map("cash_session_required")
+  cashSessionRequired      Boolean                  @default(false) @map("cash_session_required")
   /// Compteur des tickets de vente boutique (VTE-000001…), incrémenté en transaction
-  saleSeq             Int          @default(0) @map("sale_seq")
+  saleSeq                  Int                      @default(0) @map("sale_seq")
   /// Forfait ZAHFIT (fonctionnalités et limites). Par défaut : Premium (salles existantes inchangées)
-  saasPlanId          String       @default(dbgenerated("'00000000-0000-7000-8000-000000000003'::uuid")) @map("saas_plan_id") @db.Uuid
+  saasPlanId               String                   @default(dbgenerated("'00000000-0000-7000-8000-000000000003'::uuid")) @map("saas_plan_id") @db.Uuid
+  /// Charte graphique de la salle (#RRGGBB) ; null = couleurs ZAHFIT
+  brandPrimaryColor        String?                  @map("brand_primary_color")
+  brandAccentColor         String?                  @map("brand_accent_color")
+  logo                     TenantLogo?
+  /// Compteur des commandes boutique (CMD-000001…), incrémenté en transaction
+  orderSeq                 Int                      @default(0) @map("order_seq")
   /// Assistant de démarrage : étapes passées volontairement, et fin de l'assistant
-  onboardingSkipped   String[]     @default([]) @map("onboarding_skipped")
-  onboardingDoneAt    DateTime?    @map("onboarding_done_at") @db.Timestamptz(3)
-  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt           DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  onboardingSkipped        String[]                 @default([]) @map("onboarding_skipped")
+  onboardingDoneAt         DateTime?                @map("onboarding_done_at") @db.Timestamptz(3)
+  createdAt                DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt                DateTime?                @map("deleted_at") @db.Timestamptz(3)
 
   publicHeroImage    TenantPublicHeroImage?
   memberships        TenantMembership[]
@@ -228,13 +234,16 @@ model Tenant {
   stockMovements     StockMovement[]
   sales              Sale[]
   saleLines          SaleLine[]
-  saasPlan           SaasPlan            @relation(fields: [saasPlanId], references: [id], onDelete: Restrict)
+  saasPlan           SaasPlan               @relation(fields: [saasPlanId], references: [id], onDelete: Restrict)
   billing            TenantSubscription?
   saasInvoices       SaasInvoice[]
   saasPayments       SaasPayment[]
   supportTickets     SupportTicket[]
   supportMessages    SupportTicketMessage[]
   supportAccesses    SupportAccess[]
+  shopOrders         ShopOrder[]
+  shopOrderLines     ShopOrderLine[]
+  shopPayments       ShopPayment[]
 
   @@map("tenants")
 }
@@ -473,6 +482,7 @@ model Member {
   messages      Message[]
   renewalLinks  RenewalLink[]
   sales         Sale[]
+  shopOrders    ShopOrder[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, badgeHash])
@@ -1096,10 +1106,11 @@ model Product {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   thumbnail      ProductThumbnail?
   stockMovements StockMovement[]
   saleLines      SaleLine[]
+  orderLines     ShopOrderLine[]
 
   @@unique([tenantId, id])
   @@index([tenantId, isActive])
@@ -1179,6 +1190,7 @@ model Sale {
   lines          SaleLine[]
   stockMovements StockMovement[]
   cashMovements  CashMovement[]
+  order          ShopOrder?
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
@@ -1450,6 +1462,104 @@ model JobRun {
   lastDurationMs  Int?      @map("last_duration_ms")
 
   @@map("job_runs")
+}
+
+enum ShopOrderStatus {
+  AWAITING_PAYMENT // paiement en ligne non confirmé
+  TO_COLLECT // à remettre (déjà payée en ligne, ou à encaisser à l'accueil)
+  COMPLETED // remise à l'adhérent
+  CANCELLED
+  EXPIRED // paiement abandonné ou commande non retirée
+}
+
+enum ShopOrderPayment {
+  AT_DESK
+  ONLINE
+}
+
+/// Commande boutique d'un adhérent. La vente (argent, stock) n'existe qu'une
+/// fois encaissée : `saleId`.
+model ShopOrder {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  /// N° continu par salle : CMD-000001
+  number       String
+  memberId     String           @map("member_id") @db.Uuid
+  status       ShopOrderStatus
+  paymentMode  ShopOrderPayment @map("payment_mode")
+  totalXof     Int              @map("total_xof")
+  saleId       String?          @unique @map("sale_id") @db.Uuid
+  /// Au-delà : paiement abandonné (30 min) ou commande non retirée (7 jours)
+  expiresAt    DateTime         @map("expires_at") @db.Timestamptz(3)
+  cancelReason String?          @map("cancel_reason")
+  completedAt  DateTime?        @map("completed_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  member   Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  sale     Sale?           @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  lines    ShopOrderLine[]
+  payments ShopPayment[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, memberId, createdAt])
+  @@map("shop_orders")
+}
+
+model ShopOrderLine {
+  id           String @id @default(uuid(7)) @db.Uuid
+  tenantId     String @map("tenant_id") @db.Uuid
+  orderId      String @map("order_id") @db.Uuid
+  productId    String @map("product_id") @db.Uuid
+  productName  String @map("product_name")
+  unitPriceXof Int    @map("unit_price_xof")
+  quantity     Int
+  lineTotalXof Int    @map("line_total_xof")
+
+  tenant  Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order   ShopOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  product Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([tenantId, productId])
+  @@map("shop_order_lines")
+}
+
+/// Paiement Mobile Money d'une commande boutique (hors table `payments`, qui
+/// compte les abonnements : la recette boutique vient de la vente créée).
+model ShopPayment {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  orderId     String        @map("order_id") @db.Uuid
+  amountXof   Int           @map("amount_xof")
+  provider    String
+  providerRef String?       @map("provider_ref")
+  status      PaymentStatus @default(PENDING)
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
+  paidAt      DateTime?     @map("paid_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order  ShopOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerRef])
+  @@index([orderId])
+  @@index([tenantId, createdAt])
+  @@map("shop_payments")
+}
+
+/// Logo de la salle (PNG, JPEG ou WebP, 1 Mo ; jamais de SVG, qui peut contenir du code)
+model TenantLogo {
+  tenantId  String   @id @map("tenant_id") @db.Uuid
+  mimeType  String   @map("mime_type")
+  data      Bytes
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_logos")
 }
 
 /// Accès du support ZahDigit à l'espace d'une salle (« se connecter en tant

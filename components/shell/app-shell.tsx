@@ -8,6 +8,8 @@ import { NavLinks } from "@/components/shell/nav-links";
 import { SignOutButton, ThemeToggle } from "@/components/shell/user-actions";
 import { NotificationLink } from "@/components/notifications/notification-link";
 import { endSupportAccessAction } from "@/modules/support/support.actions";
+import { TenantLogoImage, TenantThemeStyle } from "@/components/tenants/tenant-brand";
+import type { BrandColors } from "@/modules/tenants/branding";
 
 type AppShellProps = {
   space: Space;
@@ -18,6 +20,8 @@ type AppShellProps = {
   alert?: { message: string; href?: string };
   /** Accès du support ZahDigit en cours (lecture seule). */
   support?: { agentName: string; targetName: string; roleLabel: string; until: string };
+  /** Charte graphique et logo de la salle (absent pour le Super Admin). */
+  brand?: { tenantName: string; colors: BrandColors; logoSrc: string | null };
   children: ReactNode;
 };
 
@@ -38,14 +42,21 @@ const NOTIFICATIONS_HREF: Record<Space, string> = {
 };
 
 export function AppShell(props: AppShellProps) {
+  const brand = props.brand;
   return (
-    <div className="flex min-h-screen flex-1 flex-col md:block md:h-screen md:min-h-0 md:overflow-hidden">
+    <div className="tenant-theme flex min-h-screen flex-1 flex-col md:block md:h-screen md:min-h-0 md:overflow-hidden">
+      {brand && <TenantThemeStyle colors={brand.colors} />}
       <aside className="flex flex-col gap-6 bg-sidebar p-4 text-sidebar-foreground md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-screen md:w-64 md:overflow-y-auto">
         <div className="flex items-center justify-between md:block">
-          <Logo className="text-white" />
+          {brand?.logoSrc ? (
+            <TenantLogoImage src={brand.logoSrc} name={brand.tenantName} />
+          ) : (
+            <Logo className="text-sidebar-foreground" />
+          )}
           <p className="text-xs uppercase tracking-wider opacity-70 md:mt-3">
             {SPACE_LABELS[props.space]}
           </p>
+          {brand && <p className="hidden truncate text-sm font-medium md:mt-1 md:block">{brand.tenantName}</p>}
         </div>
         <nav aria-label="Navigation principale" className="flex-1">
           <NavLinks items={props.nav} />

@@ -7,6 +7,7 @@ import { guardSpace, guardSuperAdmin, type TenantContext } from "@/lib/session";
 import { ROLE_LABELS } from "@/lib/labels";
 import { formatDateTime } from "@/lib/format";
 import { AppShell, ShellSkeleton } from "@/components/shell/app-shell";
+import { logoUrl } from "@/components/tenants/tenant-brand";
 import { unreadCount } from "@/modules/notifications/notifications.service";
 import { withPlatform, withTenant } from "@/lib/db";
 
@@ -71,7 +72,19 @@ async function loadShell(space: Space) {
   }
 
   const ctx = await guardSpace(space);
+  const brand = await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
+    tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenant.id },
+      select: { brandPrimaryColor: true, brandAccentColor: true, logo: { select: { updatedAt: true } } },
+    }),
+  );
   return {
+    brand: {
+      tenantName: ctx.tenant.name,
+      colors: { primary: brand.brandPrimaryColor, accent: brand.brandAccentColor },
+      // La route publique du logo ne sert pas les salles suspendues : repli sur ZAHFIT.
+      logoSrc: brand.logo && ctx.tenant.status === "ACTIVE" ? logoUrl(ctx.tenant.slug, brand.logo.updatedAt) : null,
+    },
     nav: filterNavigation(NAVIGATION[space], ctx),
     userName: ctx.user.name,
     alert:

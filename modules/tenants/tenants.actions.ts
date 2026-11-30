@@ -17,8 +17,11 @@ import {
   createTenant,
   setTenantSuspended,
   updateTenant,
+  updateTenantBranding,
   updateTenantSettings,
+  type LogoUpload,
 } from "@/modules/tenants/tenants.service";
+import { MAX_LOGO_BYTES, brandingSchema } from "@/modules/tenants/branding";
 
 export async function createTenantAction(_prev: FormState, formData: FormData): Promise<FormState> {
   let tenantId: string;
@@ -59,6 +62,43 @@ export async function setTenantSuspendedAction(_prev: FormState, formData: FormD
       setTenantSuspended(tx, actor.id, String(formData.get("id")), suspended, reason),
     );
     return ok(suspended ? "Salle suspendue." : "Salle réactivée.");
+  } catch (error) {
+    return toFormState(error);
+  }
+}
+
+/** Charte graphique et logo : formulaire séparé (envoi de fichier sous la limite des Server Actions). */
+export async function updateTenantBrandingAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const ctx = await requireActionContext("tenant.settings.manage");
+    const actor = { tenantId: ctx.tenant.id, userId: ctx.user.id };
+
+    // « Revenir aux couleurs ZAHFIT » : les couleurs du formulaire sont ignorées.
+    let colors: { primaryColor: string; accentColor: string } | null = null;
+    if (formData.get("intent") !== "reset") {
+      const parsed = parseForm(brandingSchema, formData);
+      if (parsed.state) return parsed.state;
+      colors = parsed.data;
+    }
+
+    let logo: LogoUpload | null | undefined;
+    const file = formData.get("logo");
+    if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_LOGO_BYTES) throw new BusinessError("Logo trop volumineux : 1 Mo maximum.", "logo");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mimeType = sniffMimeType(bytes);
+      if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") {
+        throw new BusinessError("Formats acceptés : PNG, JPEG ou WebP.", "logo");
+      }
+      logo = { bytes, mimeType };
+    }
+    if (formData.get("removeLogo") === "on") {
+      if (logo) throw new BusinessError("Envoyez un logo ou cochez son retrait, pas les deux.", "logo");
+      logo = null;
+    }
+
+    await withTenant(actor.tenantId, actor.userId, (tx) => updateTenantBranding(tx, actor, colors, logo));
+    return ok(colors ? "Charte graphique enregistrée." : "Couleurs ZAHFIT rétablies.");
   } catch (error) {
     return toFormState(error);
   }

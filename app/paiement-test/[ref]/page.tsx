@@ -25,8 +25,12 @@ async function SandboxCheckout({ params }: { params: Promise<{ ref: string }> })
   const payment = await withDbContext({ platform: true }, async (tx) => {
     const where = { provider: "sandbox", providerRef, status: "PENDING" as const };
     const select = { amountXof: true, tenant: { select: { name: true } } };
-    // Paiement d'un adhérent, ou facture ZahDigit réglée par une salle.
-    return (await tx.payment.findFirst({ where, select })) ?? (await tx.saasPayment.findFirst({ where, select }));
+    // Paiement d'un abonnement, d'une commande boutique, ou facture ZahDigit réglée par une salle.
+    return (
+      (await tx.payment.findFirst({ where, select })) ??
+      (await tx.shopPayment.findFirst({ where, select })) ??
+      (await tx.saasPayment.findFirst({ where, select }))
+    );
   });
   if (!payment) notFound();
 
