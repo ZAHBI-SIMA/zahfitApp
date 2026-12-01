@@ -6,7 +6,29 @@ import { normalizePhone } from "@/lib/phone";
 import { reserveMemberCodes, type Actor } from "@/modules/members/members.service";
 
 export const IMPORT_MAX_ROWS = 2000;
-export const IMPORT_MAX_BYTES = 1_000_000;
+export const IMPORT_MAX_BYTES = 2_000_000;
+
+/** Cellule lue d'un fichier : texte (CSV) ou valeur typée (Excel). */
+export type Cell = string | number | boolean | Date | null | undefined;
+
+function cellText(value: Cell): string {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).trim();
+}
+
+/**
+ * Excel enregistre souvent un numéro comme un NOMBRE et perd le zéro initial
+ * (« 0701020304 » → 701020304) ; un numéro avec indicatif perd son « + ».
+ * Réparé uniquement pour une cellule réellement numérique.
+ */
+function phoneText(value: Cell): string {
+  const text = cellText(value);
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return text;
+  if (text.length === 9) return `0${text}`;
+  if (text.length === 13 && text.startsWith("225")) return `+${text}`;
+  return text;
+}
 
 type Field = "firstName" | "lastName" | "phone" | "email";
 
@@ -55,16 +77,27 @@ export type ImportAnalysis = {
   counts: { ok: number; duplicate: number; error: number };
 };
 
-/**
- * Analyse PURE d'un fichier CSV (testable sans base) : correspondance des
- * colonnes, validation ligne par ligne, détection des doublons dans le
- * fichier et avec les adhérents existants (`existingPhones`).
- */
+/** Analyse d'un texte CSV (voir `analyzeMemberRows`). */
 export function analyzeMemberCsv(text: string, existingPhones: Set<string>): ImportAnalysis {
-  const [header = [], ...lines] = parseCsv(text);
+  return analyzeMemberRows(parseCsv(text), existingPhones);
+}
+
+/**
+ * Analyse PURE d'un tableau lu d'un fichier Excel ou CSV (testable sans
+ * base) : correspondance des colonnes, validation ligne par ligne, détection
+ * des doublons dans le fichier et avec les adhérents existants
+ * (`existingPhones`). La première ligne non vide est l'en-tête.
+ */
+export function analyzeMemberRows(table: Cell[][], existingPhones: Set<string>): ImportAnalysis {
+  // Numéro de ligne d'origine conservé (celui d'Excel), lignes vides ignorées.
+  const numbered = table
+    .map((row, index) => ({ row, line: index + 1 }))
+    .filter(({ row }) => row.some((c) => cellText(c) !== ""));
+  const header = numbered[0]?.row ?? [];
+  const lines = numbered.slice(1);
   const columns = new Map<Field, number>();
   header.forEach((h, i) => {
-    const field = HEADER_ALIASES[normalizeHeader(h)];
+    const field = HEADER_ALIASES[normalizeHeader(cellText(h))];
     if (field && !columns.has(field)) columns.set(field, i);
   });
   const missingColumns = REQUIRED.filter((f) => !columns.has(f)).map((f) => FIELD_LABELS[f]);
@@ -72,15 +105,16 @@ export function analyzeMemberCsv(text: string, existingPhones: Set<string>): Imp
     return { rows: [], missingColumns, truncated: false, counts: { ok: 0, duplicate: 0, error: 0 } };
   }
 
-  const cell = (row: string[], f: Field) => {
+  const cell = (row: Cell[], f: Field) => {
     const index = columns.get(f);
-    return index === undefined ? "" : (row[index] ?? "").trim();
+    if (index === undefined) return "";
+    return f === "phone" ? phoneText(row[index]) : cellText(row[index]);
   };
   const seen = new Set<string>();
 
-  const rows = lines.slice(0, IMPORT_MAX_ROWS).map((row, index): ImportRow => {
+  const rows = lines.slice(0, IMPORT_MAX_ROWS).map(({ row, line }): ImportRow => {
     const base = {
-      line: index + 2, // ligne 1 = en-tête, numérotation Excel
+      line,
       firstName: cell(row, "firstName"),
       lastName: cell(row, "lastName"),
       phone: cell(row, "phone"),

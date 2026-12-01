@@ -92,7 +92,7 @@ export default async function TenantDetailPage({ params, searchParams }: PagePro
           {usage.plan.features.length === 0
             ? "Socle uniquement"
             : usage.plan.features.map((f) => FEATURE_LABELS[f]).join(" · ")}
-          {usage.messagingCostXof > 0 && <> · coût WhatsApp/SMS du mois : {usage.messagingCostXof} FCFA</>}
+          {usage.whatsappCostXof > 0 && <> · coût WhatsApp du mois : {usage.whatsappCostXof} FCFA</>}
         </p>
         <div className="mb-4 grid gap-4 sm:grid-cols-3">
           <UsageMeter label="Adhérents actifs" used={usage.members.used} limit={usage.members.limit} />

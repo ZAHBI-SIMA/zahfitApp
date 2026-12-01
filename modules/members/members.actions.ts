@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { ok, requireActionContext, toFormState } from "@/lib/actions";
 import { withTenant } from "@/lib/db";
 import { parseForm, type FormState } from "@/lib/validation";
+import { readMemberTable } from "@/modules/members/members.file";
 import {
   IMPORT_MAX_BYTES,
-  analyzeMemberCsv,
+  analyzeMemberRows,
   importMembers,
   loadExistingPhones,
   type ImportAnalysis,
@@ -76,16 +77,16 @@ export type ImportState = FormState & { analysis?: ImportAnalysis; imported?: nu
  */
 export async function importMembersAction(_prev: ImportState, formData: FormData): Promise<ImportState> {
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Choisissez un fichier CSV." };
-  if (file.size > IMPORT_MAX_BYTES) return { ok: false, message: "Fichier trop volumineux (1 Mo maximum)." };
+  if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Choisissez un fichier Excel ou CSV." };
+  if (file.size > IMPORT_MAX_BYTES) return { ok: false, message: "Fichier trop volumineux (2 Mo maximum)." };
 
   try {
     const ctx = await requireActionContext("members.write");
-    const text = await file.text();
+    const table = await readMemberTable(new Uint8Array(await file.arrayBuffer()));
     const commit = formData.get("intent") === "commit";
 
     const result = await withTenant(ctx.tenant.id, ctx.user.id, async (tx) => {
-      const analysis = analyzeMemberCsv(text, await loadExistingPhones(tx));
+      const analysis = analyzeMemberRows(table, await loadExistingPhones(tx));
       const canImport = commit && analysis.missingColumns.length === 0;
       const imported = canImport
         ? await importMembers(tx, { tenantId: ctx.tenant.id, userId: ctx.user.id }, analysis)

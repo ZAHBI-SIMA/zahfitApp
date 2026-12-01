@@ -1,5 +1,5 @@
+import { pendingPaymentProvider } from "@/modules/integrations/integrations.service";
 import { reconcilePendingPayments } from "@/modules/payments/online.service";
-import { getProvider } from "@/modules/payments/providers";
 import { reconcileShopOrders } from "@/modules/shop/orders.service";
 import { runCronJob } from "@/modules/operations/operations.service";
 
@@ -12,6 +12,6 @@ import { runCronJob } from "@/modules/operations/operations.service";
 export async function GET(request: Request) {
   return runCronJob(request, "paiements", async () => ({
     payments: await reconcilePendingPayments(),
-    shop: await reconcileShopOrders(getProvider),
+    shop: await reconcileShopOrders((providerId, tenantId) => pendingPaymentProvider(tenantId, providerId)),
   }));
 }

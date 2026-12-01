@@ -4,10 +4,15 @@ import { prisma, withDbContext, type Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { checkbox, requiredEmail, requiredText } from "@/lib/validation";
+import {
+  activeIntegration,
+  pendingPaymentProvider,
+  tenantPaymentProvider,
+} from "@/modules/integrations/integrations.service";
 import { createMember } from "@/modules/members/members.service";
 import { phoneField } from "@/modules/members/members.schema";
 import { issueReceipt, lockRow, netPaid } from "@/modules/payments/payments.service";
-import { getProvider, type PaymentProvider, type ProviderStatus } from "@/modules/payments/providers";
+import { getProvider, type PaymentProvider, type ProviderStatus, type WebhookEvent } from "@/modules/payments/providers";
 import { findRenewalLink } from "@/modules/messaging/renewal-links";
 import { todayCalendar } from "@/modules/subscriptions/dates";
 import { activateIfPaid, assignSubscription, cancelSubscription } from "@/modules/subscriptions/subscriptions.service";
@@ -61,8 +66,10 @@ export async function loadPublicTenant(slug: string) {
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { priceXof: "asc" }],
     }),
-    /** Le forfait de la salle inclut-il l'inscription en ligne ? */
-    onlinePayments: await tenantHasFeature(tx, tenantId, "ONLINE_PAYMENTS"),
+    /** Inscription en ligne : incluse au forfait ET moyen de paiement configuré par la salle. */
+    onlinePayments:
+      (await tenantHasFeature(tx, tenantId, "ONLINE_PAYMENTS")) &&
+      (await activeIntegration(tx, tenantId, "PAYMENT")) !== null,
     shopEnabled: await tenantHasFeature(tx, tenantId, "SHOP"),
   }));
 }
@@ -387,9 +394,26 @@ export async function applyProviderStatus(
  */
 export async function processWebhook(providerId: string, rawBody: string, headers: Headers) {
   const provider = getProvider(providerId);
-  if (!provider) return { outcome: "unknown_provider" as const };
-  const event = await provider.verifyWebhook(rawBody, headers);
+  // Le simulateur ne confirme jamais rien en production (son secret par défaut est public).
+  if (!provider || (provider.id === "sandbox" && process.env.NODE_ENV === "production")) {
+    return { outcome: "unknown_provider" as const };
+  }
+  return applyWebhookEvent(provider.id, await provider.verifyWebhook(rawBody, headers));
+}
 
+/**
+ * Notification Wave d'une salle : vérifiée avec SON secret et limitée à SES
+ * transactions. Une salle qui connaît son secret ne peut donc ni confirmer le
+ * paiement d'une autre, ni une facture ZahDigit.
+ */
+export async function processTenantWebhook(tenantId: string, rawBody: string, headers: Headers) {
+  const provider = await inTenant(tenantId, (tx) => tenantPaymentProvider(tx, tenantId));
+  if (provider?.id !== "wave") return { outcome: "unknown_provider" as const };
+  return applyWebhookEvent(provider.id, await provider.verifyWebhook(rawBody, headers), tenantId);
+}
+
+/** `scope` : salle à laquelle la notification est limitée (webhook propre à une salle). */
+async function applyWebhookEvent(providerId: string, event: WebhookEvent, scope?: string) {
   let stored: {
     eventRowId: string;
     payment: { id: string; tenantId: string } | null;
@@ -400,27 +424,21 @@ export async function processWebhook(providerId: string, rawBody: string, header
     stored = await withDbContext({ platform: true }, async (tx) => {
       const row = await tx.paymentWebhookEvent.create({
         data: {
-          provider: provider.id,
-          eventId: event.eventId,
+          provider: providerId,
+          // Préfixe : une salle ne peut pas « réserver » l'identifiant d'événement d'une autre.
+          eventId: scope ? `${scope}:${event.eventId}` : event.eventId,
           providerRef: event.providerRef,
           status: event.status,
           amountXof: event.amountXof,
           payload: event.raw as Prisma.InputJsonValue,
         },
       });
-      const payment = await tx.payment.findFirst({
-        where: { provider: provider.id, providerRef: event.providerRef },
-        select: { id: true, tenantId: true },
-      });
+      const where = { provider: providerId, providerRef: event.providerRef, ...(scope ? { tenantId: scope } : {}) };
+      const payment = await tx.payment.findFirst({ where, select: { id: true, tenantId: true } });
       // Sinon : commande boutique d'un adhérent, ou facture ZahDigit réglée par une salle
-      // (même prestataire, même webhook).
-      const shop = payment
-        ? null
-        : await tx.shopPayment.findFirst({
-            where: { provider: provider.id, providerRef: event.providerRef },
-            select: { id: true, tenantId: true },
-          });
-      const saas = payment || shop ? null : await findSaasPaymentByRef(tx, provider.id, event.providerRef);
+      // (webhook de la plateforme uniquement).
+      const shop = payment ? null : await tx.shopPayment.findFirst({ where, select: { id: true, tenantId: true } });
+      const saas = payment || shop || scope ? null : await findSaasPaymentByRef(tx, providerId, event.providerRef);
       return { eventRowId: row.id, payment, shop, saas };
     });
   } catch (error) {
@@ -470,18 +488,18 @@ export async function reconcilePendingPayments(now: Date = new Date()) {
   );
   const summary = { checked: pending.length, confirmed: 0, failed: 0, expired: 0 };
   for (const p of pending) {
-    const provider = getProvider(p.provider);
-    if (provider && p.providerRef) {
+    if (p.providerRef) {
       try {
-        const remote = await provider.fetchStatus(p.providerRef);
-        if (remote.status !== "PENDING") {
+        const provider = await pendingPaymentProvider(p.tenantId, p.provider);
+        const remote = await provider?.fetchStatus(p.providerRef);
+        if (remote && remote.status !== "PENDING") {
           const { outcome } = await applyProviderStatus(p.tenantId, p.id, remote.status, remote.amountXof);
           if (outcome === "confirmed") summary.confirmed++;
           else if (outcome === "failed" || outcome === "amount_mismatch") summary.failed++;
           continue;
         }
       } catch {
-        // Prestataire injoignable : on réessaiera au prochain passage.
+        // Prestataire injoignable ou clés illisibles : on réessaiera au prochain passage.
       }
     }
     if (p.expiresAt && p.expiresAt < now) {

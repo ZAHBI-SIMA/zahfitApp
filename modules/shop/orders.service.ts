@@ -392,7 +392,10 @@ export async function applyShopPaymentStatus(
  * prestataire pour les paiements en attente, puis fait expirer les paiements
  * abandonnés et les commandes non retirées.
  */
-export async function reconcileShopOrders(getProvider: (id: string) => PaymentProvider | null, now = new Date()) {
+export async function reconcileShopOrders(
+  getProvider: (id: string, tenantId: string) => PaymentProvider | null | Promise<PaymentProvider | null>,
+  now = new Date(),
+) {
   const pending = await withDbContext({ platform: true }, (tx) =>
     tx.shopPayment.findMany({
       where: { status: "PENDING", createdAt: { lt: new Date(now.getTime() - 2 * 60_000) } },
@@ -402,9 +405,10 @@ export async function reconcileShopOrders(getProvider: (id: string) => PaymentPr
   );
   const summary = { checked: pending.length, confirmed: 0, expiredOrders: 0 };
   for (const p of pending) {
-    const provider = getProvider(p.provider);
-    if (!provider || !p.providerRef) continue;
+    if (!p.providerRef) continue;
     try {
+      const provider = await getProvider(p.provider, p.tenantId);
+      if (!provider) continue;
       const remote = await provider.fetchStatus(p.providerRef);
       if (remote.status !== "PENDING") {
         const { outcome } = await applyShopPaymentStatus(p.tenantId, p.id, remote.status, remote.amountXof);

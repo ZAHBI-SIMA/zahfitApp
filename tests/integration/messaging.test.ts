@@ -68,6 +68,10 @@ beforeAll(async () => {
     data: { id: A.tenantId, slug, name: "Salle Messages", whatsappEnabled: true, smsEnabled: true },
   });
   await owner.tenantMembership.create({ data: { tenantId: A.tenantId, userId: A.userId, role: "ADMIN" } });
+  // Les SMS passent par le fournisseur de la salle : ici le simulateur.
+  await owner.tenantIntegration.create({
+    data: { tenantId: A.tenantId, kind: "SMS", provider: "sandbox", updatedById: A.userId },
+  });
   planId = (
     await inA((tx) =>
       createPlan(tx, A, {
@@ -121,6 +125,15 @@ describe("Choix du canal et consentements", () => {
     const smsMessage = (await messagesOf(sms.id))[0];
     expect(smsMessage.body).toMatch(/STOP : http.*\/desinscription\//);
     expect(smsMessage.toMasked).toMatch(/^\+225 •••• \d{4}$/);
+  });
+
+  it("salle sans fournisseur SMS : aucun SMS, même si le canal est activé", async () => {
+    const id = { tenantId_kind: { tenantId: A.tenantId, kind: "SMS" as const } };
+    const config = await owner.tenantIntegration.delete({ where: id });
+    const m = await member({ sms: true });
+    await cancelled(m.id);
+    expect(await messagesOf(m.id)).toHaveLength(0);
+    await owner.tenantIntegration.create({ data: config });
   });
 
   it("un canal désactivé par la salle n'est jamais utilisé", async () => {

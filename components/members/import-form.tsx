@@ -36,9 +36,16 @@ export function ImportMembersForm() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="file" className="text-sm font-medium">
-            Fichier CSV (1 Mo, 2 000 lignes maximum)
+            Fichier Excel (.xlsx) ou CSV (2 Mo, 2 000 lignes maximum)
           </label>
-          <Input id="file" name="file" type="file" accept=".csv,text/csv" required className="max-w-sm" />
+          <Input
+            id="file"
+            name="file"
+            type="file"
+            accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            required
+            className="max-w-sm"
+          />
         </div>
         <Button type="submit" name="intent" value="preview" variant="outline" disabled={pending}>
           {pending ? "Analyse…" : "Analyser le fichier"}

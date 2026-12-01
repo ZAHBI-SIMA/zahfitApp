@@ -1,12 +1,14 @@
 import { audit } from "@/lib/audit";
 import { withDbContext, type Tx } from "@/lib/db";
 import type { MessageChannel, MessageStatus, NotificationType } from "@/lib/generated/prisma/enums";
+import { activeIntegration, tenantSmsProvider } from "@/modules/integrations/integrations.service";
 import {
   PermanentSendError,
   parseUnsubscribeToken,
-  providerFor,
   unsubscribeToken,
   verifyWhatsappSignature,
+  whatsappProvider,
+  type MessagingProvider,
 } from "@/modules/messaging/providers";
 import { CHANNEL_TEMPLATES, maskPhone, renderTemplateBody } from "@/modules/messaging/templates";
 import type { TemplateData } from "@/modules/notifications/templates";
@@ -42,6 +44,17 @@ function content(channel: MessageChannel, type: NotificationType, data: Template
   return { template: `sms_${template.name}`, params: [], body: `${template.sms(data, absolute)} STOP : ${stop}` };
 }
 
+/**
+ * Identifiant du prestataire d'un canal, ou null si le canal est indisponible.
+ * WhatsApp : compte ZAHFIT. SMS : compte de la salle (sans déchiffrer ses
+ * clés : on est dans la transaction de l'événement métier).
+ */
+async function channelProviderId(tx: Tx, tenantId: string, channel: MessageChannel) {
+  if (channel === "WHATSAPP") return whatsappProvider()?.id ?? null;
+  const sms = await activeIntegration(tx, tenantId, "SMS");
+  return sms ? `sms-${sms}` : null;
+}
+
 async function createQueued(
   tx: Tx,
   tenantId: string,
@@ -54,8 +67,8 @@ async function createQueued(
     fallbackOfId?: string;
   },
 ) {
-  const provider = providerFor(input.channel);
-  if (!provider) return null;
+  const providerId = await channelProviderId(tx, tenantId, input.channel);
+  if (!providerId) return null;
   const c = content(input.channel, input.type, input.data, tenantId, input.member.id);
   const variables: StoredVariables = { type: input.type, data: input.data, params: c.params };
   const message = await tx.message.create({
@@ -64,7 +77,7 @@ async function createQueued(
       notificationId: input.notificationId,
       memberId: input.member.id,
       channel: input.channel,
-      provider: provider.id,
+      provider: providerId,
       toPhone: input.member.phone,
       toMasked: maskPhone(input.member.phone),
       template: c.template,
@@ -100,10 +113,11 @@ export async function queueChannelMessage(
   // Quota WhatsApp du mois atteint : repli SMS (si consenti), sinon application seule.
   const remaining = await whatsappRemaining(tx, tenantId);
   const whatsappAllowed = remaining === null || remaining > 0;
+  // createQueued renvoie null si le canal n'a pas de prestataire (salle sans clé SMS).
   const channel: MessageChannel | null =
-    whatsappAllowed && tenant.whatsappEnabled && member.consentWhatsapp && providerFor("WHATSAPP")
+    whatsappAllowed && tenant.whatsappEnabled && member.consentWhatsapp && whatsappProvider()
       ? "WHATSAPP"
-      : tenant.smsEnabled && member.consentSms && providerFor("SMS")
+      : tenant.smsEnabled && member.consentSms
         ? "SMS"
         : null;
   if (!channel) return null;
@@ -149,6 +163,15 @@ export async function fallbackToSms(tenantId: string, messageId: string): Promis
 export async function flushMessages(tenantId: string | null, limit = 50) {
   const ctx = tenantId ? { tenantId } : { platform: true as const };
   const summary = { sent: 0, failed: 0, fallbacks: 0 };
+  // Un seul déchiffrement par salle et par passage.
+  const smsByTenant = new Map<string, MessagingProvider | null>();
+  const sender = async (channel: MessageChannel, salle: string) => {
+    if (channel === "WHATSAPP") return whatsappProvider();
+    if (!smsByTenant.has(salle)) {
+      smsByTenant.set(salle, await withDbContext({ tenantId: salle }, (tx) => tenantSmsProvider(tx, salle)));
+    }
+    return smsByTenant.get(salle)!;
+  };
   for (let pass = 0; pass < 2; pass++) {
     const queued = await withDbContext(ctx, (tx) =>
       tx.message.findMany({
@@ -169,10 +192,10 @@ export async function flushMessages(tenantId: string | null, limit = 50) {
     );
     if (queued.length === 0) break;
     for (const m of queued) {
-      const provider = providerFor(m.channel);
       let update: Record<string, unknown>;
       let failedForGood = false;
       try {
+        const provider = await sender(m.channel, m.tenantId);
         if (!provider || !m.toPhone) throw new PermanentSendError("Aucun prestataire configuré pour ce canal");
         const params = (m.variables as unknown as StoredVariables).params;
         const result = await provider.send({ to: m.toPhone, template: m.template, params, text: m.body });
@@ -383,7 +406,10 @@ export async function messagingUsage(tx: Tx, from: Date, to: Date) {
   return usage;
 }
 
-/** Coût des messages par salle (Super Admin, refacturation). */
+/**
+ * Messages par salle (Super Admin). Le coût ne compte que WhatsApp, à
+ * refacturer : les SMS sont payés par la salle à son propre fournisseur.
+ */
 export async function platformMessagingCosts(from: Date, to: Date) {
   return withDbContext({ platform: true }, async (tx) => {
     const rows = await tx.message.groupBy({
@@ -406,9 +432,10 @@ export async function platformMessagingCosts(from: Date, to: Date) {
         sms: 0,
         costXof: 0,
       };
-      if (r.channel === "WHATSAPP") entry.whatsapp += r._count._all;
-      else entry.sms += r._count._all;
-      entry.costXof += r._sum.costXof ?? 0;
+      if (r.channel === "WHATSAPP") {
+        entry.whatsapp += r._count._all;
+        entry.costXof += r._sum.costXof ?? 0;
+      } else entry.sms += r._count._all;
       byTenant.set(r.tenantId, entry);
     }
     return [...byTenant.values()].sort((a, b) => b.costXof - a.costXof);

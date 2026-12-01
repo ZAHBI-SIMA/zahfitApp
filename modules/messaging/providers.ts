@@ -7,8 +7,8 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
  *  - WhatsApp : adaptateur WhatsApp Cloud API (Meta), actif dès que
  *    WHATSAPP_TOKEN et WHATSAPP_PHONE_NUMBER_ID sont définis ; sinon
  *    simulateur en développement, rien en production.
- *  - SMS : simulateur en développement. Le fournisseur local (Orange,
- *    MTN, agrégateur…) se branchera ici, sur la même interface.
+ *  - SMS : compte propre à chaque salle (Orange, Twilio, Infobip : voir
+ *    modules/integrations) ; simulateur en développement.
  */
 
 export type MessagingChannel = "WHATSAPP" | "SMS";
@@ -81,12 +81,11 @@ export function whatsappProvider(): MessagingProvider | null {
   return production() ? null : sandbox("WHATSAPP");
 }
 
-export function smsProvider(): MessagingProvider | null {
-  // Fournisseur SMS local à brancher : en production, aucun envoi simulé.
-  return production() ? null : sandbox("SMS");
-}
-
-export const providerFor = (channel: MessagingChannel) => (channel === "WHATSAPP" ? whatsappProvider() : smsProvider());
+/**
+ * Simulateur SMS. Le fournisseur réel est propre à chaque salle
+ * (modules/integrations) : il n'y a pas de compte SMS commun.
+ */
+export const sandboxSmsProvider = () => sandbox("SMS");
 
 // --- Notifications de Meta (statuts, réponses STOP) ---------------------------
 

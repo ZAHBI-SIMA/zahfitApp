@@ -9,8 +9,8 @@ Ce guide s'adresse au propriétaire ou au gérant d'une salle. Il suit l'ordre d
 3. **Mise en route** : la carte « Mise en route de votre salle » du tableau de bord ouvre un assistant en 5 étapes. Chaque étape est cochée dès que la donnée existe, même si vous la saisissez depuis le menu :
    - **Votre salle** : téléphone, adresse, horaires d'ouverture (ils limitent aussi l'entrée par QR code) ;
    - **Formules** : au moins une formule en vente (obligatoire : sans formule, rien ne peut être vendu) ;
-   - **Adhérents** : importez votre fichier existant (Excel enregistré en CSV) ou inscrivez vos premiers adhérents ;
-   - **Moyens de paiement** : paiement en plusieurs fois, acompte minimum, mention légale des reçus (RCCM, compte contribuable) ;
+   - **Adhérents** : importez votre fichier existant (Excel .xlsx ou CSV) ou inscrivez vos premiers adhérents ;
+   - **Moyens de paiement** : paiement en plusieurs fois, acompte minimum, mention légale des reçus (RCCM, compte contribuable) ; pour le paiement en ligne et les SMS, ajoutez vos clés (section 6) ;
    - **Équipe** : invitez la réception, les coachs, le comptable.
 
 Une étape sans objet pour votre salle peut être passée ; vous y reviendrez à tout moment depuis le menu.
@@ -45,6 +45,17 @@ Une étape sans objet pour votre salle peut être passée ; vous y reviendrez à
 ## 6. Communication
 
 - **Messages** (selon forfait) : rappels d'échéance par WhatsApp, avec repli SMS ; lien de **renouvellement en un clic** par Mobile Money. Seuls les adhérents ayant donné leur accord reçoivent des messages ; chacun peut se désinscrire.
+
+### Vos comptes de paiement et de SMS
+
+Paramètres → « Paiement en ligne et SMS » (administrateur seulement). Vos clés sont chiffrées et ne sont jamais réaffichées : un champ secret laissé vide garde la valeur enregistrée. **Sans clé, le service est désactivé** pour votre salle.
+
+- **Paiement en ligne (Wave Business)** : l'argent arrive sur votre compte marchand.
+  1. Dans le portail Wave Business, créez une clé API avec l'accès « Checkout ».
+  2. Créez un webhook avec l'adresse affichée dans Paramètres et les événements `checkout.session.completed` et `checkout.session.payment_failed`.
+  3. Collez la clé API et le secret du webhook, puis enregistrez.
+  4. Faites un premier paiement d'un petit montant et vérifiez le reçu. Évitez de retirer la clé tant que des paiements sont en cours.
+- **SMS** : choisissez Orange, Twilio ou Infobip et saisissez les identifiants de votre compte, puis activez le canal SMS dans « Messages ». Les SMS sont facturés par votre fournisseur ; le coût affiché dans ZAHFIT est une estimation.
 
 ## 7. Équipe et rôles
 

@@ -9,6 +9,7 @@ import { formatDateTime, formatXof } from "@/lib/format";
 import type { MessageStatus } from "@/lib/generated/prisma/enums";
 import { can } from "@/lib/rbac/permissions";
 import { requireSpace } from "@/lib/session";
+import { activeIntegration } from "@/modules/integrations/integrations.service";
 import { listMessages, messagingUsage } from "@/modules/messaging/messaging.service";
 import { CHANNEL_TEMPLATES } from "@/modules/messaging/templates";
 
@@ -35,7 +36,8 @@ export default async function MessagesPage() {
   const now = new Date();
   const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)); // Abidjan = UTC
   const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const { tenant, usage, messages } = await withTenant(ctx.tenant.id, ctx.user.id, async (tx) => ({
+  const { tenant, usage, messages, smsProvider } = await withTenant(ctx.tenant.id, ctx.user.id, async (tx) => ({
+    smsProvider: await activeIntegration(tx, ctx.tenant.id, "SMS"),
     tenant: await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenant.id },
       select: { whatsappEnabled: true, smsEnabled: true },
@@ -50,8 +52,21 @@ export default async function MessagesPage() {
     <>
       <PageHeader
         title="Messages WhatsApp et SMS"
-        description="Rappels envoyés aux adhérents qui l'ont accepté. Chaque message est facturé à la salle."
+        description="Rappels envoyés aux adhérents qui l'ont accepté. WhatsApp est facturé par ZahDigit ; les SMS partent de votre propre compte et sont facturés par votre fournisseur (coût SMS estimé)."
       />
+
+      {!smsProvider && (
+        <p role="status" className="mb-6 max-w-4xl rounded-lg border border-dashed px-4 py-3 text-sm">
+          Aucun SMS ne part : votre salle n&apos;a pas encore de clé SMS.{" "}
+          {can(ctx.role, "billing.settings.manage") ? (
+            <Link href="/admin/parametres#prestataires" className="text-brand hover:underline">
+              Configurer mon fournisseur SMS
+            </Link>
+          ) : (
+            "L'administrateur peut la configurer dans les paramètres."
+          )}
+        </p>
+      )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="WhatsApp ce mois-ci" value={usage.WHATSAPP.total} hint={rate(usage.WHATSAPP)} />

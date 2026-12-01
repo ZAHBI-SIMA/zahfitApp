@@ -76,6 +76,10 @@ beforeAll(async () => {
       { tenantId: S.tenantId, userId: S.userId, role: "ADMIN" },
     ],
   });
+  // Repli SMS : la salle a son fournisseur (simulateur).
+  await owner.tenantIntegration.create({
+    data: { tenantId: T.tenantId, kind: "SMS", provider: "sandbox", updatedById: T.userId },
+  });
 });
 
 afterAll(async () => {

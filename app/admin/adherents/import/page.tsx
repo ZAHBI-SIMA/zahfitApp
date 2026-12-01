@@ -15,13 +15,14 @@ export default async function ImportMembersPage() {
     <>
       <PageHeader
         title="Importer des adhérents"
-        description="Reprenez votre fichier Excel existant : enregistrez-le au format CSV, vérifiez l'aperçu, puis importez."
+        description="Reprenez votre fichier Excel (.xlsx) ou CSV existant : vérifiez l'aperçu, puis importez."
       />
       <div className="mb-6 rounded-xl border bg-card p-4 text-sm">
         <p className="font-medium">Colonnes attendues</p>
         <p className="mt-1 text-muted-foreground">
           <code>nom</code>, <code>prenom</code>, <code>telephone</code> (obligatoires) et <code>email</code>{" "}
-          (facultatif). Séparateur « ; » ou « , ». Les doublons (même téléphone) sont ignorés.
+          (facultatif), sur la première ligne. Pour un fichier Excel, seule la première feuille est lue. Les doublons
+          (même téléphone) sont ignorés.
         </p>
         {/* Téléchargement d'un fichier (Route Handler) : <a download>, pas une navigation <Link>. */}
         <a

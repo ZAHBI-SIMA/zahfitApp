@@ -197,6 +197,8 @@ Le comptable consulte caisses, Z et exports mais n'ouvre ni ne clôture la caiss
 
 Les messages sont **simulés** en local : ils s'affichent dans le terminal de `pnpm dev` (`[whatsapp:dev]`, `[sms:dev]`). Un numéro se terminant par `0000` simule un échec définitif.
 
+**Avant les scénarios SMS** (compte `admin`) : Paramètres → « Paiement en ligne et SMS » → SMS → fournisseur « Simulateur » → Enregistrer. Sans cela, aucun SMS ne part.
+
 | Scénario | Compte | Résultat attendu |
 |---|---|---|
 | « Messages » → cocher WhatsApp et SMS → Enregistrer | admin | Canaux activés (le gérant voit l'état sans pouvoir le modifier) |
@@ -209,7 +211,7 @@ Les messages sont **simulés** en local : ils s'affichent dans le terminal de `p
 
 ## Inscription et paiement en ligne (sans compte)
 
-Le prestataire est **simulé** (`PAYMENT_PROVIDER="sandbox"`) : aucun argent réel ne circule, et le simulateur est désactivé en production.
+Chaque salle choisit son moyen de paiement. **Avant ces scénarios** (compte `admin`) : Paramètres → « Paiement en ligne et SMS » → Paiement en ligne → « Simulateur » → Enregistrer. Sans cela, l'inscription, le renouvellement et le paiement des commandes en ligne ne sont pas proposés. Le simulateur ne fait circuler aucun argent et n'existe pas en production.
 
 | Scénario | Résultat attendu |
 |---|---|

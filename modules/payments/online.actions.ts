@@ -6,13 +6,15 @@ import { toFormState } from "@/lib/actions";
 import { withDbContext } from "@/lib/db";
 import { PUBLIC_LIMITS, TOO_MANY_ATTEMPTS, clientIp, consumeRateLimit, fingerprint } from "@/lib/rate-limit";
 import { parseForm, type FormState } from "@/lib/validation";
+import { tenantPaymentProvider } from "@/modules/integrations/integrations.service";
 import {
+  inTenant,
   onlineSignupSchema,
   resolvePublicTenant,
   startOnlineSignup,
   startRenewal,
 } from "@/modules/payments/online.service";
-import { activeOnlineProvider, isSandboxEnabled, signSandboxPayload } from "@/modules/payments/providers";
+import { isSandboxEnabled, signSandboxPayload } from "@/modules/payments/providers";
 
 const appUrl = () => (process.env.APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100").replace(/\/$/, "");
 
@@ -23,7 +25,7 @@ export async function startOnlineSignupAction(_prev: FormState, formData: FormDa
   try {
     const tenantId = await resolvePublicTenant(slug);
     if (!tenantId) return { ok: false, message: "Cette salle n'accepte pas d'inscription en ligne pour le moment." };
-    const provider = activeOnlineProvider();
+    const provider = await inTenant(tenantId, (tx) => tenantPaymentProvider(tx, tenantId));
     if (!provider) return { ok: false, message: "Le paiement en ligne n'est pas encore disponible : inscrivez-vous à l'accueil." };
 
     const parsed = parseForm(onlineSignupSchema, formData);
@@ -57,7 +59,7 @@ export async function startRenewalAction(_prev: FormState, formData: FormData): 
     if (!tenantId || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
       return { ok: false, message: "Ce lien de renouvellement n'est pas valide." };
     }
-    const provider = activeOnlineProvider();
+    const provider = await inTenant(tenantId, (tx) => tenantPaymentProvider(tx, tenantId));
     if (!provider) return { ok: false, message: "Le paiement en ligne n'est pas disponible : renouvelez à l'accueil." };
     const byIp = await consumeRateLimit(`renewal:ip:${fingerprint(await clientIp())}`, PUBLIC_LIMITS.renewalPerIp);
     if (!byIp.allowed) return { ok: false, message: TOO_MANY_ATTEMPTS };

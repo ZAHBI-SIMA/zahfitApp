@@ -6,7 +6,7 @@ import { ok, requireActionContext, toFormState } from "@/lib/actions";
 import { withTenant } from "@/lib/db";
 import { ForbiddenError, requirePermission } from "@/lib/rbac/guard";
 import { parseForm, type FormState } from "@/lib/validation";
-import { activeOnlineProvider } from "@/modules/payments/providers";
+import { tenantPaymentProvider } from "@/modules/integrations/integrations.service";
 import {
   cancelMyOrder,
   cancelOrderByStaff,
@@ -31,7 +31,10 @@ export async function checkoutCartAction(_prev: FormState, formData: FormData): 
     if (parsed.state) return { ok: false, message: parsed.state.errors?.lines?.[0] ?? "Panier invalide." };
     const actor = { tenantId: ctx.tenant.id, userId: ctx.user.id };
 
-    const provider = parsed.data.mode === "ONLINE" ? activeOnlineProvider() : null;
+    const provider =
+      parsed.data.mode === "ONLINE"
+        ? await withTenant(actor.tenantId, actor.userId, (tx) => tenantPaymentProvider(tx, actor.tenantId))
+        : null;
     if (parsed.data.mode === "ONLINE" && !provider) {
       return { ok: false, message: "Le paiement en ligne n'est pas disponible : choisissez « Payer à l'accueil »." };
     }

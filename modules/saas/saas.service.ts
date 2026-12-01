@@ -112,7 +112,8 @@ export async function tenantUsage(tx: Tx, tenantId: string, now = new Date()) {
     staff: { used: staff, limit: plan.maxStaff },
     whatsapp: { used: count("WHATSAPP"), limit: plan.features.includes("MESSAGING") ? plan.maxWhatsappPerMonth : 0 },
     sms: count("SMS"),
-    messagingCostXof: messages.reduce((s, m) => s + (m._sum.costXof ?? 0), 0),
+    // À refacturer : WhatsApp seul, les SMS partent du compte de la salle.
+    whatsappCostXof: messages.find((m) => m.channel === "WHATSAPP")?._sum.costXof ?? 0,
   };
 }
 

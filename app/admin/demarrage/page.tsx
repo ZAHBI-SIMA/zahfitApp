@@ -147,7 +147,7 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/admin
                 <Link href="/admin/adherents/nouveau" className="text-brand hover:underline">
                   Inscrire un adhérent
                 </Link>{" "}
-                ou importez votre fichier (Excel enregistré en CSV) :
+                ou importez votre fichier Excel (.xlsx) ou CSV :
               </p>
               <ImportMembersForm />
             </div>
@@ -156,9 +156,12 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/admin
           {current === "encaissements" && (
             <div className="flex flex-col gap-3">
               <p className="text-xs text-muted-foreground">
-                Espèces, Mobile Money et carte sont acceptés à l&apos;accueil ; le paiement en ligne des adhérents passe par
-                l&apos;agrégateur de ZahDigit, sans réglage de votre part. Indiquez ici vos conditions et la mention de vos
-                reçus (RCCM, compte contribuable).
+                Espèces, Mobile Money et carte sont acceptés à l&apos;accueil. Pour le paiement en ligne des adhérents,
+                ajoutez la clé API de votre compte Wave Business dans{" "}
+                <Link href="/admin/parametres#prestataires" className="text-brand hover:underline">
+                  Paramètres
+                </Link>
+                . Indiquez ici vos conditions et la mention de vos reçus (RCCM, compte contribuable).
               </p>
               <BillingSettingsForm
                 settings={{

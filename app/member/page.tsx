@@ -11,7 +11,7 @@ import { getMemberSubscriptions } from "@/modules/subscriptions/subscriptions.se
 import { unreadCount } from "@/modules/notifications/notifications.service";
 import Link from "next/link";
 import { statusVariant } from "@/components/subscriptions/subscription-panel";
-import { activeOnlineProvider } from "@/modules/payments/providers";
+import { activeIntegration } from "@/modules/integrations/integrations.service";
 
 export const metadata: Metadata = { title: "Mon espace" };
 
@@ -30,6 +30,7 @@ export default async function MemberHome() {
           member,
           subscriptions: await getMemberSubscriptions(tx, member.id),
           unread: await unreadCount(tx, ctx.user.id),
+          onlinePayment: await activeIntegration(tx, ctx.tenant.id, "PAYMENT"),
         }
       : null;
   });
@@ -40,10 +41,10 @@ export default async function MemberHome() {
     .flatMap((s) => s.payments.map((p) => ({ ...p, planName: s.planName })))
     .filter((p) => p.status === "SUCCEEDED" && p.receipt)
     .reverse();
-  // Renouvellement en ligne : un abonnement déjà payé à reconduire, et un prestataire actif.
+  // Renouvellement en ligne : un abonnement déjà payé à reconduire, et un moyen de paiement configuré par la salle.
   const canRenewOnline =
     ctx.features.includes("ONLINE_PAYMENTS") &&
-    activeOnlineProvider() !== null &&
+    Boolean(data?.onlinePayment) &&
     subs.some((s) => !["CANCELLED", "PENDING_PAYMENT"].includes(s.status));
 
   return (

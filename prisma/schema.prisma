@@ -244,6 +244,7 @@ model Tenant {
   shopOrders         ShopOrder[]
   shopOrderLines     ShopOrderLine[]
   shopPayments       ShopPayment[]
+  integrations       TenantIntegration[]
 
   @@map("tenants")
 }
@@ -1548,6 +1549,30 @@ model ShopPayment {
   @@index([orderId])
   @@index([tenantId, createdAt])
   @@map("shop_payments")
+}
+
+enum IntegrationKind {
+  PAYMENT
+  SMS
+}
+
+/// Prestataire propre à une salle (paiement en ligne, SMS). Secrets CHIFFRÉS
+/// (AES-256-GCM, clé hors base) : jamais renvoyés au navigateur.
+model TenantIntegration {
+  tenantId    String          @map("tenant_id") @db.Uuid
+  kind        IntegrationKind
+  provider    String
+  /// null pour le simulateur (développement), qui n'a pas de secret
+  credentials String?
+  /// Rappel masqué (« ••••1234 ») montré dans les paramètres
+  hint        String?
+  updatedById String          @map("updated_by_id")
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, kind])
+  @@map("tenant_integrations")
 }
 
 /// Logo de la salle (PNG, JPEG ou WebP, 1 Mo ; jamais de SVG, qui peut contenir du code)

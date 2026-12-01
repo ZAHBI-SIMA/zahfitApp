@@ -34,6 +34,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "booking.cancel": "Annulation d'une réservation",
   "tenant.booking.update": "Réglages des réservations",
   "tenant.messaging.update": "Réglages WhatsApp et SMS",
+  "tenant.integration.save": "Clés de paiement ou SMS enregistrées",
+  "tenant.integration.remove": "Clés de paiement ou SMS supprimées",
   "member.consent.optout": "Désinscription WhatsApp / SMS",
   "cash.open": "Ouverture de caisse",
   "cash.movement": "Apport ou retrait de caisse",

@@ -123,7 +123,7 @@ export default async function SuperAdminHome() {
                   <th className="px-4 py-3 font-medium">Salle</th>
                   <th className="px-4 py-3 text-right font-medium">WhatsApp</th>
                   <th className="px-4 py-3 text-right font-medium">SMS</th>
-                  <th className="px-4 py-3 text-right font-medium">Coût</th>
+                  <th className="px-4 py-3 text-right font-medium">Coût WhatsApp</th>
                 </tr>
               </thead>
               <tbody>

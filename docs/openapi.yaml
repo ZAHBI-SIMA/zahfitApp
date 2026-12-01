@@ -133,6 +133,50 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/webhooks/wave/{tenantId}:
+    post:
+      tags: [Webhooks]
+      summary: Notification Wave d'une salle (paiements de ses adhérents uniquement)
+      description: |
+        En-tête « Wave-Signature: t=…,v1=… » : HMAC-SHA256 du secret de webhook de la salle sur
+        l'horodatage suivi du corps BRUT ; rejet au-delà de 5 minutes. N'agit que sur les
+        transactions de cette salle. Idempotent.
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Wave-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Événement Wave (checkout.session.*). }
+      responses:
+        "200":
+          description: Notification traitée ou doublon.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { type: boolean }
+                  outcome:
+                    type: string
+                    enum: [confirmed, failed, already, pending, amount_mismatch, duplicate, unknown_payment]
+        "401":
+          description: Signature invalide ou expirée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Salle inconnue ou sans Wave configuré.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Erreur temporaire — Wave renverra la notification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/webhooks/whatsapp:
     get:
       tags: [Webhooks]
