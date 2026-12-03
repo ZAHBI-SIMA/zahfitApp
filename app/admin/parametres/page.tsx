@@ -76,6 +76,12 @@ export default async function SettingsPage() {
           logoSrc={tenant.logo ? logoUrl(tenant.slug, tenant.logo.updatedAt) : null}
         />
       </section>
+      <p className="mb-6 max-w-4xl rounded-xl border bg-card p-5 text-sm">
+        Envie d&apos;un bloc en plus sur votre page publique (services, galerie, offre, FAQ…) ?{" "}
+        <Link href="/admin/parametres/sections" className="font-medium text-brand hover:underline">
+          Ajouter et personnaliser des sections
+        </Link>
+      </p>
       <div className="max-w-4xl rounded-xl border bg-card p-5">
         <TenantSettingsForm
           tenant={tenant}

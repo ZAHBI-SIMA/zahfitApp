@@ -36,6 +36,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "tenant.messaging.update": "Réglages WhatsApp et SMS",
   "tenant.integration.save": "Clés de paiement ou SMS enregistrées",
   "tenant.integration.remove": "Clés de paiement ou SMS supprimées",
+  "tenant.section.save": "Section de la page publique enregistrée",
+  "tenant.section.delete": "Section de la page publique supprimée",
   "member.consent.optout": "Désinscription WhatsApp / SMS",
   "cash.open": "Ouverture de caisse",
   "cash.movement": "Apport ou retrait de caisse",

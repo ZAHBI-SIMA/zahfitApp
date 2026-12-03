@@ -245,8 +245,77 @@ model Tenant {
   shopOrderLines     ShopOrderLine[]
   shopPayments       ShopPayment[]
   integrations       TenantIntegration[]
+  publicSections     PublicSection[]
 
   @@map("tenants")
+}
+
+// ---------------------------------------------------------------------------
+// Sections libres de la page publique (ajoutées et personnalisées par la salle)
+// ---------------------------------------------------------------------------
+
+enum PublicSectionKind {
+  TEXT
+  CARDS
+  GALLERY
+  FAQ
+  TESTIMONIALS
+  CTA
+}
+
+enum PublicSectionBackground {
+  PLAIN
+  MUTED
+  BRAND
+}
+
+enum PublicSectionPlacement {
+  BEFORE_PLANS
+  AFTER_PLANS
+}
+
+model PublicSection {
+  id           String                  @id @default(uuid(7)) @db.Uuid
+  tenantId     String                  @map("tenant_id") @db.Uuid
+  kind         PublicSectionKind
+  title        String
+  /// Petit sur-titre au-dessus du titre
+  eyebrow      String?
+  body         String?
+  /// Paires de textes : carte (titre, description), question (réponse) ou témoignage (auteur)
+  items        Json?
+  background   PublicSectionBackground @default(PLAIN)
+  placement    PublicSectionPlacement  @default(AFTER_PLANS)
+  buttonLabel  String?                 @map("button_label")
+  /// "formules", "boutique", "contact" ou une adresse https://
+  buttonTarget String?                 @map("button_target")
+  position     Int
+  isVisible    Boolean                 @default(true) @map("is_visible")
+  showInMenu   Boolean                 @default(true) @map("show_in_menu")
+  createdAt    DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  images PublicSectionImage[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, position])
+  @@map("public_sections")
+}
+
+model PublicSectionImage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  sectionId String   @map("section_id") @db.Uuid
+  mimeType  String   @map("mime_type")
+  data      Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// Clé composite : une photo ne peut pas être rattachée à la section d'une autre salle.
+  section PublicSection @relation(fields: [sectionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([sectionId])
+  @@map("public_section_images")
 }
 
 // ---------------------------------------------------------------------------

@@ -116,7 +116,15 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
     { href: "/admin/equipe", label: "Équipe", icon: "shield", permission: "staff.manage" },
     { href: "/admin/forfait", label: "Mon forfait", icon: "shield", permission: "tenant.settings.manage" },
     { href: "/admin/facturation", label: "Abonnement ZAHFIT", icon: "wallet", permission: "billing.settings.manage" },
-    { href: "/admin/parametres", label: "Paramètres", icon: "settings", permission: "tenant.settings.manage" },
+    {
+      href: "/admin/parametres",
+      label: "Paramètres",
+      icon: "settings",
+      permission: "tenant.settings.manage",
+      children: [
+        { href: "/admin/parametres/sections", label: "Page publique", icon: "settings", permission: "tenant.settings.manage" },
+      ],
+    },
     { href: "/admin/support", label: "Support", icon: "help", permission: "support.use" },
   ],
   reception: [

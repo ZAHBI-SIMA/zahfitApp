@@ -18,6 +18,7 @@ import { todayCalendar } from "@/modules/subscriptions/dates";
 import { activateIfPaid, assignSubscription, cancelSubscription } from "@/modules/subscriptions/subscriptions.service";
 import { assertTenantFeature, tenantHasFeature } from "@/modules/saas/saas.service";
 import { listCatalogue } from "@/modules/shop/shop.service";
+import { listVisibleSections } from "@/modules/tenants/sections.service";
 import { applyShopPaymentStatus } from "@/modules/shop/orders.service";
 import { applySaasPaymentStatus, findSaasPaymentByRef } from "@/modules/billing/billing.service";
 
@@ -66,6 +67,7 @@ export async function loadPublicTenant(slug: string) {
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { priceXof: "asc" }],
     }),
+    sections: await listVisibleSections(tx),
     /** Inscription en ligne : incluse au forfait ET moyen de paiement configuré par la salle. */
     onlinePayments:
       (await tenantHasFeature(tx, tenantId, "ONLINE_PAYMENTS")) &&
@@ -87,6 +89,18 @@ export async function loadPublicHeroImage(slug: string) {
     }
     return { bytes: image.data, mimeType: image.mimeType };
   });
+}
+
+/** Photo d'une section VISIBLE uniquement : un brouillon ne fuit pas par son adresse. */
+export async function loadPublicSectionImage(slug: string, imageId: string) {
+  const tenantId = await resolvePublicTenant(slug);
+  if (!tenantId) return null;
+  return inTenant(tenantId, (tx) =>
+    tx.publicSectionImage.findFirst({
+      where: { id: imageId, section: { isVisible: true } },
+      select: { data: true, mimeType: true },
+    }),
+  );
 }
 
 export async function loadPublicShop(slug: string) {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { PublicSections, sectionAnchor } from "@/components/public/public-sections";
 import { Logo } from "@/components/shell/logo";
 import { TenantLogoImage, logoUrl } from "@/components/tenants/tenant-brand";
 import { formatXof } from "@/lib/format";
@@ -34,6 +35,18 @@ async function PublicTenant({ params }: { params: Promise<{ slug: string }> }) {
   const landingSectionTitle = tenant.publicLandingSectionType === "FAQ" ? "Questions fréquentes" : "Témoignages";
   const landingSectionId = tenant.publicLandingSectionType === "FAQ" ? "questions" : "temoignages";
   const heroImageUrl = tenant.publicHeroImage ? `/api/public/${tenant.slug}/hero?v=${tenant.updatedAt.getTime()}` : null;
+  const beforePlans = data.sections.filter((s) => s.placement === "BEFORE_PLANS");
+  const afterPlans = data.sections.filter((s) => s.placement === "AFTER_PLANS");
+  // La section FAQ / témoignages des paramètres, vide, s'efface derrière les sections de la salle.
+  const showLanding = landingItems.length > 0 || data.sections.length === 0;
+  const menuLinks = (sections: typeof data.sections) =>
+    sections
+      .filter((s) => s.showInMenu)
+      .map((s) => (
+        <a key={s.id} href={`#${sectionAnchor(s.id)}`} className="text-muted-foreground hover:text-foreground">
+          {s.title}
+        </a>
+      ));
 
   return (
     <main className="flex flex-1 flex-col">
@@ -43,16 +56,24 @@ async function PublicTenant({ params }: { params: Promise<{ slug: string }> }) {
             {tenant.logo && <TenantLogoImage src={logoUrl(tenant.slug, tenant.logo.updatedAt)} name={tenant.name} />}
             {tenant.name}
           </Link>
-          <nav aria-label="Navigation principale" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          {/* Sur téléphone, une seule ligne défilante : l'en-tête fixe ne grossit pas avec les sections. */}
+          <nav
+            aria-label="Navigation principale"
+            className="flex w-full items-center gap-x-5 gap-y-2 overflow-x-auto text-sm whitespace-nowrap sm:w-auto sm:flex-wrap sm:overflow-visible"
+          >
             <a href="#a-propos" className="text-muted-foreground hover:text-foreground">
               À propos
             </a>
+            {menuLinks(beforePlans)}
             <a href="#formules" className="text-muted-foreground hover:text-foreground">
               Formules
             </a>
-            <a href={`#${landingSectionId}`} className="text-muted-foreground hover:text-foreground">
-              {landingSectionTitle}
-            </a>
+            {menuLinks(afterPlans)}
+            {showLanding && (
+              <a href={`#${landingSectionId}`} className="text-muted-foreground hover:text-foreground">
+                {landingSectionTitle}
+              </a>
+            )}
             {data.shopEnabled && (
               <Link href={`/s/${tenant.slug}/boutique`} className="font-medium text-primary hover:underline">
                 Boutique
@@ -96,6 +117,8 @@ async function PublicTenant({ params }: { params: Promise<{ slug: string }> }) {
         </div>
       </section>
 
+      <PublicSections sections={beforePlans} slug={tenant.slug} shopEnabled={data.shopEnabled} />
+
       <section id="formules" className="bg-muted/40">
         <div className="mx-auto w-full max-w-6xl px-6 py-14 sm:px-8 sm:py-20">
           <h2 className="mb-6 text-2xl font-semibold">Nos formules</h2>
@@ -130,6 +153,9 @@ async function PublicTenant({ params }: { params: Promise<{ slug: string }> }) {
         </div>
       </section>
 
+      <PublicSections sections={afterPlans} slug={tenant.slug} shopEnabled={data.shopEnabled} />
+
+      {showLanding && (
       <section
         id={landingSectionId}
         className="mx-auto w-full max-w-6xl px-6 py-14 sm:px-8 sm:py-20"
@@ -169,8 +195,9 @@ async function PublicTenant({ params }: { params: Promise<{ slug: string }> }) {
           </div>
         )}
       </section>
+      )}
 
-      <section className="bg-muted/40">
+      <section id="contact" className="bg-muted/40">
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-6 py-12 sm:grid-cols-2 sm:px-8" aria-label="Informations pratiques">
           <div className="rounded-xl border bg-card p-5 text-sm">
             <h2 className="mb-3 font-medium">Horaires</h2>

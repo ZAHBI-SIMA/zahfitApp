@@ -35,6 +35,7 @@ Une étape sans objet pour votre salle peut être passée ; vous y reviendrez à
 - **Dépenses** : catégories personnalisables, justificatif photo ou PDF (5 Mo), annulation motivée.
 - **Boutique** (selon forfait) : catalogue avec miniature facultative par produit (JPEG, PNG ou WebP, 5 Mo maximum), réceptions de marchandise, ajustements de stock, alertes de seuil ; la vente au comptoir produit un ticket numéroté.
 - **Vitrine publique** : dans Paramètres, modifiez l'accroche et l'image de bannière, la présentation « À propos », puis choisissez d'afficher des témoignages ou une FAQ (8 entrées maximum). Le lien « Voir la page publique » ouvre la vitrine ; si le forfait inclut la Boutique, son catalogue public y est également accessible. Les commandes restent à prendre directement auprès de la salle.
+- **Sections supplémentaires** : Paramètres → « Page publique ». Ajoutez jusqu'à 8 blocs : texte et image, cartes, galerie (8 photos), questions fréquentes, témoignages ou appel à l'action. Pour chacun : titre, texte, bouton, couleur de fond, emplacement (avant ou après les formules), ordre et lien dans le menu. Une section est d'abord un **brouillon** : cochez « Visible » pour la publier. Photos : JPEG, PNG ou WebP, 2 Mo maximum. Dès qu'une section est publiée, la section FAQ ou témoignages des paramètres, si elle est vide, n'est plus affichée.
 
 ## 5. Planning, réservations et accès
 
