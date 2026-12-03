@@ -25,8 +25,43 @@ export type DbContext = {
   platform?: boolean;
 };
 
+// --- Une requête à la fois par transaction -----------------------------------------
+//
+// Une transaction n'a qu'UNE connexion PostgreSQL. Pour une requête à plusieurs
+// relations, Prisma lance pourtant les sous-requêtes en parallèle : `pg` les
+// met en file lui-même, mais le déprécie (« client.query() while already
+// executing ») et le refusera en version 9. La file est donc tenue ici : même
+// ordre d'exécution, sans avertissement. Hors transaction, chaque requête prend
+// sa propre connexion du pool et reste parallèle.
+
+type Connection = Awaited<ReturnType<Awaited<ReturnType<PrismaPg["connect"]>>["startTransaction"]>>;
+
+function oneAtATime(connection: Connection): Connection {
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn =
+    <A, R>(run: (query: A) => Promise<R>) =>
+    (query: A) => {
+      const result = queue.then(() => run(query));
+      // Une requête en échec ne bloque pas les suivantes (dont le ROLLBACK).
+      queue = result.catch(() => {});
+      return result;
+    };
+  connection.queryRaw = inTurn(connection.queryRaw.bind(connection));
+  connection.executeRaw = inTurn(connection.executeRaw.bind(connection));
+  return connection;
+}
+
+class QueuedPrismaPg extends PrismaPg {
+  override async connect() {
+    const adapter = await super.connect();
+    const start = adapter.startTransaction.bind(adapter);
+    adapter.startTransaction = async (isolationLevel) => oneAtATime(await start(isolationLevel));
+    return adapter;
+  }
+}
+
 export function createPrismaClient(connectionString: string) {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  return new PrismaClient({ adapter: new QueuedPrismaPg({ connectionString }) });
 }
 
 const globalForPrisma = globalThis as unknown as { zahfitPrisma?: PrismaClient };
