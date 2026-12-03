@@ -4,6 +4,8 @@ Ce guide s'adresse au propriétaire ou au gérant d'une salle. Il suit l'ordre d
 
 ## 1. Premiers pas
 
+**Ouvrir votre salle en ligne** : sur la page d'accueil de ZAHFIT, « Ouvrir ma salle » → choisissez un forfait, laissez vos coordonnées, puis ouvrez le lien reçu par e-mail (valable 24 h, une seule fois) et choisissez votre mot de passe. Votre salle est créée à ce moment-là, avec 30 jours d'abonnement offerts ; la facture d'installation, payable sous 7 jours, s'affiche aussitôt. Une adresse e-mail n'ouvre ainsi qu'une salle : pour une seconde, contactez ZahDigit. Si ZahDigit a créé la salle pour vous, commencez au point 1.
+
 1. **Activer votre compte** : ouvrez le lien reçu par e-mail (valable 24 h) et choisissez un mot de passe d'au moins 10 caractères.
 2. **Activer la double authentification** (obligatoire pour l'administrateur et le gérant) : scannez le QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator…) et **conservez les codes de secours** en lieu sûr.
 3. **Mise en route** : la carte « Mise en route de votre salle » du tableau de bord ouvre un assistant en 5 étapes. Chaque étape est cochée dès que la donnée existe, même si vous la saisissez depuis le menu :

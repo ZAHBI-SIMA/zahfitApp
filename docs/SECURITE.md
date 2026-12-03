@@ -39,6 +39,7 @@ Revue interne de la Phase 5, à remettre à l'auditeur du **pentest externe** (n
 | Parcours | Protection |
 |---|---|
 | Inscription en ligne `/s/<salle>/inscription` | 20 / heure par adresse IP, 5 / heure par numéro et par salle (`lib/rate-limit.ts`) ; validation stricte ; aucun accès à un compte |
+| Souscription d'une salle `/souscrire` | Rien n'est créé avant l'ouverture du lien envoyé par e-mail ; jeton aléatoire stocké haché, valable 24 h, à usage unique ; table réservée au contexte plateforme (RLS) ; mot de passe d'un compte existant jamais modifié ; un essai par administrateur ; 5 / heure par IP, 3 / heure par adresse, 200 / jour au total, 20 activations / heure par IP ; champ piège ; refusée en production sans `RESEND_API_KEY`. Limite connue : une autre adresse e-mail permet un autre essai (surveiller les avis envoyés à `SUPPORT_EMAIL`) |
 | Renouvellement en un clic | Lien signé ; 30 ouvertures de paiement / heure par adresse IP |
 | Désinscription WhatsApp/SMS | Lien signé ; confirmation par bouton (un aperçu de lien ne désinscrit personne) |
 | Webhooks de paiement et de messagerie | Signature HMAC vérifiée à temps constant ; traitement idempotent |

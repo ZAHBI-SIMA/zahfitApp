@@ -4,6 +4,7 @@ import type { Tx } from "@/lib/db";
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "auth.login": "Connexion",
   "tenant.create": "Création de salle",
+  "tenant.self_signup": "Souscription en ligne d'une salle",
   "tenant.update": "Modification de salle",
   "tenant.suspend": "Suspension de salle",
   "tenant.reactivate": "Réactivation de salle",

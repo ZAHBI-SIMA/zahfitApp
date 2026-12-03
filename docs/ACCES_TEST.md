@@ -227,4 +227,20 @@ Chaque salle choisit son moyen de paiement. **Avant ces scénarios** (compte `ad
 | Côté salle (accueil ou admin) | L'adhérent apparaît ; le paiement en ligne figure au journal des paiements |
 | `curl -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3100/api/cron/paiements` | Résumé du rapprochement (tentatives expirées après 30 min) |
 
-En local, sans `RESEND_API_KEY`, les e-mails (invitation, mot de passe oublié) ne partent pas : leur lien s'affiche dans le terminal de `pnpm dev`.
+En local, sans `RESEND_API_KEY`, les e-mails (invitation, mot de passe oublié, souscription) ne partent pas : leur lien s'affiche dans le terminal de `pnpm dev`.
+
+## Page de vente et souscription d'une salle (sans Super Admin)
+
+Se déconnecter d'abord. Utiliser une adresse inventée (par exemple `gerant@test.local`).
+
+| Scénario | Résultat attendu |
+|---|---|
+| Ouvrir http://localhost:3100/ | Page de vente ; les trois forfaits et leurs prix sont ceux de la console |
+| « Choisir Business » → remplir le formulaire, cocher les conditions | « Consultez vos e-mails » ; dans le terminal : `[mail:dev]` avec un lien `/souscrire/confirmer?jeton=…` |
+| Ouvrir ce lien, choisir un mot de passe | Connexion automatique, « … est ouverte », facture d'installation à régler |
+| « Payer … » → « Simuler un paiement réussi » | « Merci : facture ZD-… réglée » |
+| Rouvrir le même lien | « Ce lien n'est plus valable » |
+| Refaire une souscription avec la même adresse | Au moment du mot de passe : refus, « Vous administrez déjà une salle » |
+| Console Super Admin → Salles | La nouvelle salle apparaît, journal « Souscription en ligne d'une salle » |
+
+Avec `ENFORCE_2FA="true"`, la page de bienvenue demande d'activer la double authentification avant tout paiement.

@@ -1340,8 +1340,35 @@ model SaasPlan {
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tenants Tenant[]
+  signups SaasSignup[]
 
   @@map("saas_plans")
+}
+
+/// Souscription en ligne en attente : la salle n'est créée qu'une fois l'adresse
+/// e-mail confirmée. Table de plateforme : aucun accès depuis un espace de salle
+model SaasSignup {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  /// Empreinte SHA-256 du jeton envoyé par e-mail (le jeton n'est jamais stocké)
+  tokenHash       String    @unique @map("token_hash")
+  email           String
+  ownerName       String    @map("owner_name")
+  gymName         String    @map("gym_name")
+  phone           String
+  commune         String?
+  city            String
+  saasPlanId      String    @map("saas_plan_id") @db.Uuid
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt      DateTime? @map("consumed_at") @db.Timestamptz(3)
+  /// Salle ouverte à partir de cette demande (sans clé étrangère : simple trace).
+  /// Nommé ainsi pour ne pas être filtré comme une table de salle
+  createdTenantId String?   @map("created_tenant_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  saasPlan SaasPlan @relation(fields: [saasPlanId], references: [id], onDelete: Restrict)
+
+  @@index([expiresAt])
+  @@map("saas_signups")
 }
 
 // ---------------------------------------------------------------------------

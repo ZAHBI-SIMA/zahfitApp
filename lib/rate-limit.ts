@@ -24,6 +24,12 @@ export const PUBLIC_LIMITS = {
   signupPerPhone: { limit: 5, windowSeconds: 3600 },
   /** Ouvertures de paiement depuis un lien de renouvellement, par adresse IP. */
   renewalPerIp: { limit: 30, windowSeconds: 3600 },
+  /** Souscriptions d'une salle (un e-mail part à chaque fois) : par connexion, par adresse, et au total par jour. */
+  saasSignupPerIp: { limit: 5, windowSeconds: 3600 },
+  saasSignupPerEmail: { limit: 3, windowSeconds: 3600 },
+  saasSignupGlobal: { limit: 200, windowSeconds: 86_400 },
+  /** Activations d'un lien de souscription, par adresse IP. */
+  saasActivationPerIp: { limit: 20, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export function fingerprint(value: string): string {
