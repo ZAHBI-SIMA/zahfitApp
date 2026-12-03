@@ -8,6 +8,7 @@ Le guide de l'administrateur de la salle est dans GUIDE_ADMINISTRATEUR.md.
 1. Ouvrez « Contrôle d'accès » et scannez le QR code affiché sur le téléphone de l'adhérent (ou son badge).
 2. Le résultat s'affiche en grand : **vert** = entrée autorisée ; **rouge** = refus avec le motif (abonnement expiré, en attente de paiement, gelé, hors horaires, déjà entré récemment…).
 3. Sans connexion internet, le scan continue de fonctionner ; les passages sont envoyés automatiquement au retour du réseau.
+4. Si la salle a activé son QR code, il est affiché sur cette page (« Afficher en grand » pour le présenter) : l'adhérent le scanne et valide seul, son passage s'annonce sur le même écran. Vérifiez la photo.
 
 **Inscription et encaissement**
 - « Adhérents » → « Nouvel adhérent » : nom, prénom, téléphone (obligatoires), e-mail et accords de contact (WhatsApp, SMS, e-mail).
@@ -34,6 +35,7 @@ Le guide de l'administrateur de la salle est dans GUIDE_ADMINISTRATEUR.md.
 - **Se connecter** : avec l'e-mail et le mot de passe reçus à l'inscription (ou le lien d'invitation).
 - **Mon abonnement** : formule, dates, jours restants ; bouton « Renouveler » pour payer en Mobile Money.
 - **Mon QR Code** : à présenter à l'entrée. Il change en permanence : une capture d'écran ne fonctionne pas, il faut ouvrir l'application.
+- **QR code de la salle** (si la salle l'a activé) : touchez « Scanner le QR de la salle » sur votre accueil (ou dans « Mon QR Code »), puis visez l'affiche ou l'écran de l'entrée. L'appareil photo du téléphone fonctionne aussi : ouvrez le lien (en étant connecté) puis « Valider mon entrée ». Montrez le résultat à l'accueil si on vous le demande : il s'efface au bout de 2 minutes.
 - **Réservations** : réservez une séance ; annulation libre jusqu'à quelques heures avant (délai fixé par la salle).
 - **Historique** : paiements (reçus téléchargeables), passages, achats en boutique.
 - **Notifications et profil** : rappels, préférences de contact (WhatsApp, SMS, e-mail), désinscription à tout moment.

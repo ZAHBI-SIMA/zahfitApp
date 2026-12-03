@@ -183,6 +183,10 @@ model Tenant {
   receiptFooter            String?                  @map("receipt_footer")
   /// Anti-passback : délai minimal (minutes) entre deux entrées d'un même adhérent ; 0 = désactivé
   antiPassbackMinutes      Int                      @default(60) @map("anti_passback_minutes")
+  /// QR code d'entrée de la salle, scanné par l'adhérent
+  gateQrMode               GateQrMode               @default(OFF) @map("gate_qr_mode")
+  /// Incrémenté pour révoquer tous les QR de la salle déjà imprimés ou photographiés
+  gateQrVersion            Int                      @default(1) @map("gate_qr_version")
   /// Réservations : ouverture N jours avant la séance, annulation libre jusqu'à N heures avant
   bookingOpenDays          Int                      @default(7) @map("booking_open_days")
   bookingCancelHours       Int                      @default(2) @map("booking_cancel_hours")
@@ -664,6 +668,15 @@ model PaymentWebhookEvent {
 enum AccessMethod {
   QR // QR dynamique de l'application adhérent
   BADGE // badge physique (code statique révocable)
+  GATE // QR de la salle, scanné par l'adhérent avec son téléphone
+}
+
+/// QR code d'entrée de la salle : désactivé, affiche imprimée (code fixe) ou
+/// écran à l'accueil (code renouvelé toutes les 30 s).
+enum GateQrMode {
+  OFF
+  POSTER
+  SCREEN
 }
 
 enum AccessReason {

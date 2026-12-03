@@ -7,12 +7,14 @@ import { BrandingForm } from "@/components/tenants/branding-form";
 import { logoUrl } from "@/components/tenants/tenant-brand";
 import { BillingSettingsForm } from "@/components/payments/payment-forms";
 import { AccessSettingsForm } from "@/components/access/access-forms";
+import { GateSettings } from "@/components/access/gate-forms";
 import { BookingSettingsForm } from "@/components/bookings/booking-forms";
 import { IntegrationForm, RemoveIntegrationForm } from "@/components/integrations/integration-forms";
 import { withTenant } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/rbac/permissions";
 import { requireSpace } from "@/lib/session";
+import { gateQrSvg, posterCode } from "@/modules/access/gate";
 import { providersFor, SANDBOX_LABEL } from "@/modules/integrations/catalog";
 import { integrationSummaries, sandboxAllowed } from "@/modules/integrations/integrations.service";
 import { formatPublicLandingEntries, readOpeningHours, readSocials } from "@/modules/tenants/tenants.schema";
@@ -31,6 +33,7 @@ export default async function SettingsPage() {
     integrations: canManageKeys ? await integrationSummaries(tx, ctx.tenant.id) : [],
   }));
   const appUrl = (process.env.APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100").replace(/\/$/, "");
+  const posterSvg = tenant.gateQrMode === "POSTER" ? await gateQrSvg(posterCode(tenant.id, tenant.gateQrVersion)) : null;
   const services = [
     {
       kind: "PAYMENT" as const,
@@ -109,6 +112,19 @@ export default async function SettingsPage() {
         </p>
         <AccessSettingsForm antiPassbackMinutes={tenant.antiPassbackMinutes} />
       </section>
+
+      {ctx.features.includes("ACCESS_CONTROL") && (
+        <section className="mt-6 max-w-4xl rounded-xl border bg-card p-5" aria-labelledby="qr-salle">
+          <h2 id="qr-salle" className="mb-1 text-sm font-medium">
+            QR code de la salle
+          </h2>
+          <p className="mb-4 text-xs text-muted-foreground">
+            L&apos;adhérent le scanne avec son téléphone pour valider son entrée. Votre équipe peut toujours scanner son QR code
+            ou son badge.
+          </p>
+          <GateSettings mode={tenant.gateQrMode} posterSvg={posterSvg} gym={tenant.name} />
+        </section>
+      )}
 
       <section className="mt-6 max-w-4xl rounded-xl border bg-card p-5" aria-labelledby="reservations">
         <h2 id="reservations" className="mb-1 text-sm font-medium">

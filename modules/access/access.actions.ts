@@ -6,14 +6,18 @@ import { ok, requireActionContext, toFormState } from "@/lib/actions";
 import { withTenant } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { ForbiddenError } from "@/lib/rbac/guard";
+import { consumeRateLimit, fingerprint } from "@/lib/rate-limit";
 import { parseForm, type FormState } from "@/lib/validation";
 import {
   accessSnapshot,
   checkAccess,
   issueBadge,
+  renewGateCode,
   revokeBadge,
+  selfCheckIn,
   syncOfflineEvents,
   updateAccessSettings,
+  updateGateMode,
 } from "@/modules/access/access.service";
 import type { AccessSnapshot, ScanResult } from "@/modules/access/types";
 
@@ -96,6 +100,55 @@ export async function syncAccessEventsAction(
     return { ok: true, data };
   } catch (error) {
     return failure(error);
+  }
+}
+
+// --- QR code de la salle ------------------------------------------------------
+
+const selfSchema = z.object({ code: z.string().min(1).max(500), clientEventId: z.uuid() });
+/** Freine un adhérent qui rescannerait en boucle des codes refusés (chaque essai est journalisé). */
+const SELF_LIMIT = { limit: 20, windowSeconds: 600 };
+
+/** L'adhérent a scanné le QR de la salle : son identité vient de sa session. */
+export async function selfCheckInAction(code: string, clientEventId: string): Promise<ActionResult<ScanResult>> {
+  try {
+    const ctx = await requireActionContext("self.profile", "ACCESS_CONTROL");
+    const input = selfSchema.safeParse({ code, clientEventId });
+    if (!input.success) return { ok: false, message: "Code illisible." };
+    const { allowed } = await consumeRateLimit(`gate:${fingerprint(`${ctx.tenant.id}:${ctx.user.id}`)}`, SELF_LIMIT);
+    if (!allowed) return { ok: false, message: "Trop de scans. Patientez quelques minutes ou adressez-vous à l'accueil." };
+    const data = await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
+      selfCheckIn(tx, { tenantId: ctx.tenant.id, userId: ctx.user.id }, input.data),
+    );
+    return { ok: true, data };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+const gateModeSchema = z.object({ mode: z.enum(["OFF", "POSTER", "SCREEN"], { error: "Choisissez un mode." }) });
+
+export async function updateGateModeAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const ctx = await requireActionContext("tenant.settings.manage", "ACCESS_CONTROL");
+    const parsed = parseForm(gateModeSchema, formData);
+    if (parsed.state) return parsed.state;
+    await withTenant(ctx.tenant.id, ctx.user.id, (tx) =>
+      updateGateMode(tx, { tenantId: ctx.tenant.id, userId: ctx.user.id }, parsed.data.mode),
+    );
+    return ok("QR code de la salle mis à jour.");
+  } catch (error) {
+    return toFormState(error);
+  }
+}
+
+export async function renewGateCodeAction(): Promise<FormState> {
+  try {
+    const ctx = await requireActionContext("tenant.settings.manage", "ACCESS_CONTROL");
+    await withTenant(ctx.tenant.id, ctx.user.id, (tx) => renewGateCode(tx, { tenantId: ctx.tenant.id, userId: ctx.user.id }));
+    return ok("Nouveau code créé : les anciens QR de la salle sont refusés dès maintenant.");
+  } catch (error) {
+    return toFormState(error);
   }
 }
 

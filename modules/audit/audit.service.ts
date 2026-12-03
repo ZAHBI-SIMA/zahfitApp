@@ -18,6 +18,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "member.badge.renew": "Renouvellement du badge",
   "member.badge.revoke": "Révocation du badge",
   "tenant.access.update": "Réglages du contrôle d'accès",
+  "tenant.gate.update": "QR code d'entrée de la salle",
+  "tenant.gate.renew": "Nouveau QR code d'entrée de la salle",
   "staff.profile.update": "Profil employé",
   "room.create": "Ajout d'une salle de cours",
   "room.update": "Modification d'une salle de cours",

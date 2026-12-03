@@ -1,3 +1,4 @@
+import { QrCode } from "lucide-react";
 import type { Metadata } from "next";
 import { RenewOnlineButton } from "@/components/members/member-space-forms";
 import { PageHeader } from "@/components/shell/page-header";
@@ -6,6 +7,7 @@ import { withTenant } from "@/lib/db";
 import { formatDate, formatXof } from "@/lib/format";
 import { SUBSCRIPTION_STATUS_LABELS } from "@/lib/labels";
 import { requireSpace } from "@/lib/session";
+import { getGate } from "@/modules/access/access.service";
 import { effectiveStatus, remainingDays, todayCalendar } from "@/modules/subscriptions/dates";
 import { getMemberSubscriptions } from "@/modules/subscriptions/subscriptions.service";
 import { unreadCount } from "@/modules/notifications/notifications.service";
@@ -31,6 +33,7 @@ export default async function MemberHome() {
           subscriptions: await getMemberSubscriptions(tx, member.id),
           unread: await unreadCount(tx, ctx.user.id),
           onlinePayment: await activeIntegration(tx, ctx.tenant.id, "PAYMENT"),
+          gateOpen: ctx.features.includes("ACCESS_CONTROL") && (await getGate(tx, ctx.tenant.id)).gateQrMode !== "OFF",
         }
       : null;
   });
@@ -53,6 +56,19 @@ export default async function MemberHome() {
         title={`Bonjour ${ctx.user.name.split(" ")[0]}`}
         description={`${ctx.tenant.name}${data ? ` · n° adhérent ${data.member.code}` : ""}`}
       />
+
+      {data?.gateOpen && (
+        <Link
+          href="/member/entree?scan=1"
+          className="mb-4 flex items-center gap-4 rounded-xl bg-brand p-5 text-brand-foreground hover:bg-brand/90"
+        >
+          <QrCode aria-hidden className="size-10 shrink-0" />
+          <span>
+            <span className="block text-lg font-semibold">Scanner le QR de la salle</span>
+            <span className="block text-sm opacity-90">Validez votre entrée avec votre téléphone</span>
+          </span>
+        </Link>
+      )}
 
       {data && data.unread > 0 && (
         <Link

@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatDate } from "@/lib/format";
-import { ACCESS_METHOD_LABELS, ACCESS_REASON_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { accessSnapshotAction, checkAccessAction, syncAccessEventsAction } from "@/modules/access/access.actions";
-import type { ScanResult } from "@/modules/access/types";
+import type { GatePassageFeed, ScanResult } from "@/modules/access/types";
 import { decideOffline, dequeue, enqueue, loadQueue, loadSnapshot, noteOnlineGrant, saveSnapshot } from "./offline-store";
+import { ScanVerdict, reasonLabel } from "./scan-display";
+import { useQrCamera } from "./use-qr-camera";
 
 /**
  * Écran de scan de l'accueil. Trois entrées possibles :
@@ -17,46 +17,33 @@ import { decideOffline, dequeue, enqueue, loadQueue, loadSnapshot, noteOnlineGra
  *  - saisie manuelle du code d'un badge.
  * En ligne, le serveur décide (< 1 s) ; sans réseau, ou s'il ne répond pas
  * en 3 s, l'appareil décide avec son cache et met le passage en file.
+ * Si la salle affiche son propre QR code, les passages validés par les
+ * adhérents depuis leur téléphone s'annoncent aussi ici.
  */
 
 const ONLINE_TIMEOUT_MS = 3000;
 const SNAPSHOT_MAX_AGE_MS = 10 * 60_000;
 const SYNC_EVERY_MS = 60_000;
-const SAME_CODE_COOLDOWN_MS = 4000;
-
-type BarcodeDetectorLike = { detect(source: CanvasImageSource): Promise<{ rawValue: string }[]> };
-declare global {
-  interface Window {
-    BarcodeDetector?: new (options: { formats: string[] }) => BarcodeDetectorLike;
-  }
-}
+const GATE_POLL_MS = 5000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 }
-
-function reasonLabel(result: Pick<ScanResult, "reason" | "antiPassbackMinutes">) {
-  return result.reason === "PASSBACK"
-    ? `Déjà entré il y a moins de ${result.antiPassbackMinutes} min`
-    : ACCESS_REASON_LABELS[result.reason];
-}
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 export function AccessScanner({
   tenantId,
   initialCounts,
+  watchGate,
+  gatePanel,
 }: {
   tenantId: string;
   initialCounts: { granted: number; denied: number };
+  /** La salle a activé son QR code d'entrée : suivre les passages des téléphones. */
+  watchGate: boolean;
+  /** QR code de la salle à présenter aux adhérents. */
+  gatePanel?: React.ReactNode;
 }) {
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +59,6 @@ export function AccessScanner({
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const inFlight = useRef(false);
-  const lastCode = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const audio = useRef<AudioContext | null>(null);
 
   const beep = useCallback((granted: boolean) => {
@@ -191,61 +177,62 @@ export function AccessScanner({
   );
 
   // --- Caméra ----------------------------------------------------------------
+  useQrCamera(videoRef, {
+    active: cameraOn,
+    busy: inFlight,
+    onCode: (text) => void handle(text),
+    onUnavailable: () => {
+      setCameraError("Caméra indisponible : autorisez-la dans le navigateur, ou utilisez la douchette.");
+      setCameraOn(false);
+    },
+  });
+
+  // --- Passages validés par les adhérents (QR de la salle) --------------------
+  // Lecture par une route GET : une Server Action ferait la queue derrière les scans.
   useEffect(() => {
-    if (!cameraOn) return;
-    let stream: MediaStream | null = null;
-    let timer: ReturnType<typeof setInterval> | null = null;
-    let cancelled = false;
+    if (!watchGate) return;
+    const seen = new Set<string>();
+    let since: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
 
-    (async () => {
+    const poll = async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        if (cancelled || !videoRef.current) return;
-        const video = videoRef.current;
-        video.srcObject = stream;
-        await video.play();
-
-        // BarcodeDetector (Android, macOS) sinon jsQR, chargé à la demande.
-        const detector = window.BarcodeDetector ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null;
-        const jsQR = detector ? null : (await import("jsqr")).default;
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
-        timer = setInterval(async () => {
-          if (inFlight.current || video.readyState < 2) return;
-          let text: string | null = null;
-          if (detector) {
-            text = (await detector.detect(video))[0]?.rawValue ?? null;
-          } else if (jsQR && ctx) {
-            const scale = Math.min(1, 480 / video.videoWidth);
-            canvas.width = Math.round(video.videoWidth * scale);
-            canvas.height = Math.round(video.videoHeight * scale);
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            text = jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" })?.data ?? null;
+        const query = since ? `?depuis=${encodeURIComponent(since)}` : "";
+        const response = navigator.onLine ? await fetch(`/api/reception/passages${query}`, { cache: "no-store" }) : null;
+        if (response?.ok && !stopped) {
+          const feed = (await response.json()) as GatePassageFeed;
+          const fresh = feed.passages.filter((p) => !seen.has(p.id)).map((p) => p.result);
+          feed.passages.forEach((p) => seen.add(p.id));
+          // La première réponse ne fait que mémoriser l'existant.
+          if (since && fresh.length > 0) {
+            fresh.filter((r) => r.granted).forEach((r) => noteOnlineGrant(tenantId, r));
+            const granted = fresh.filter((r) => r.granted).length;
+            setError(null);
+            setResult(fresh[fresh.length - 1]);
+            setHistory((h) => [...[...fresh].reverse(), ...h].slice(0, 12));
+            setCounts((c) => ({ granted: c.granted + granted, denied: c.denied + fresh.length - granted }));
+            beep(fresh[fresh.length - 1].granted);
           }
-          if (!text) return;
-          const now = Date.now();
-          if (text === lastCode.current.text && now - lastCode.current.at < SAME_CODE_COOLDOWN_MS) return;
-          lastCode.current = { text, at: now };
-          void handle(text);
-        }, 250);
+          since = feed.now;
+        }
       } catch {
-        setCameraError("Caméra indisponible : autorisez-la dans le navigateur, ou utilisez la douchette.");
-        setCameraOn(false);
+        // Réseau instable : nouvel essai au prochain tour.
       }
-    })();
-
-    return () => {
-      cancelled = true;
-      if (timer) clearInterval(timer);
-      stream?.getTracks().forEach((t) => t.stop());
+      if (!stopped) timer = setTimeout(poll, GATE_POLL_MS);
     };
-  }, [cameraOn, handle]);
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [watchGate, tenantId, beep]);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="flex flex-col gap-4">
+    <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:grid-rows-[auto_1fr]">
+      {/* En tête sur petit écran, pour rester visible ; en haut à droite sur grand écran. */}
+      {gatePanel && <div className="lg:col-start-2 lg:row-start-1">{gatePanel}</div>}
+      <div className="flex flex-col gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span
             className={cn(
@@ -302,7 +289,7 @@ export function AccessScanner({
         <ScanPanel result={result} error={error} busy={busy} />
       </div>
 
-      <aside className="flex flex-col gap-4">
+      <aside className="flex flex-col gap-4 lg:col-start-2">
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border bg-card p-4">
             <p className="text-xs text-muted-foreground">Entrées aujourd&apos;hui</p>
@@ -368,42 +355,5 @@ function ScanPanel({ result, error, busy }: { result: ScanResult | null; error: 
       </div>
     );
   }
-  return (
-    <div
-      role="status"
-      aria-live="assertive"
-      className={cn(
-        "flex min-h-48 flex-col gap-4 rounded-2xl p-6 text-white sm:flex-row sm:items-center",
-        result.granted ? "bg-emerald-600" : "bg-red-600",
-      )}
-    >
-      <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/20 text-3xl font-semibold">
-        {result.member?.photoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- photo d'adhérent, URL quelconque
-          <img src={result.member.photoUrl} alt="" className="size-full object-cover" />
-        ) : (
-          (result.member && initials(result.member.name)) || "?"
-        )}
-      </div>
-      <div className="flex flex-col gap-1">
-        <p className="text-3xl font-bold">{result.granted ? "ACCÈS AUTORISÉ" : "ACCÈS REFUSÉ"}</p>
-        {!result.granted && <p className="text-lg font-medium">{reasonLabel(result)}</p>}
-        {result.member && (
-          <p className="text-lg">
-            {result.member.name} <span className="font-mono text-sm opacity-80">{result.member.code}</span>
-          </p>
-        )}
-        {result.subscription && (
-          <p className="text-sm opacity-90">
-            {result.subscription.planName} · jusqu&apos;au {formatDate(new Date(`${result.subscription.endDate}T00:00:00Z`))}
-            {result.subscription.entriesLeft !== null && ` · ${result.subscription.entriesLeft} entrée(s) restante(s)`}
-          </p>
-        )}
-        <p className="text-xs opacity-80">
-          {ACCESS_METHOD_LABELS[result.method]}
-          {result.offline && " · décidé hors ligne, sera synchronisé"}
-        </p>
-      </div>
-    </div>
-  );
+  return <ScanVerdict result={result} />;
 }

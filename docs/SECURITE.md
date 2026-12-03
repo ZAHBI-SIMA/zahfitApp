@@ -51,7 +51,7 @@ Revue interne de la Phase 5, à remettre à l'auditeur du **pentest externe** (n
 2. Élévation de rôle : réceptionniste et coach contre les actions d'administration et de finance ; adhérent contre les données d'autres adhérents.
 3. Contournement de la lecture seule (impayé) et de l'accès du support (aucune écriture possible).
 4. Webhooks : signature absente, altérée, rejouée, montant modifié.
-5. QR d'accès : rejeu, QR d'une autre salle, QR périmé, badge révoqué.
+5. QR d'accès : rejeu, QR d'une autre salle, QR périmé, badge révoqué ; QR de la salle (signature falsifiée, affiche révoquée, photo d'écran rescannée plus tard, identifiant de passage d'un autre adhérent). Limite connue : en mode « affiche imprimée », une photo permet de valider à distance.
 6. Téléversements : type déguisé, taille, contenu malveillant dans les justificatifs.
 7. Limitation : force brute sur la connexion, la 2FA, l'inscription publique.
 8. En-têtes et TLS en production (CSP, HSTS, cookies `Secure`/`HttpOnly`/`SameSite`).

@@ -235,6 +235,37 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/reception/passages:
+    get:
+      tags: [Supervision]
+      summary: Passages récents validés par le QR code de la salle
+      description: Interrogée toutes les 5 s par l'écran de scan de l'accueil. Limitée à la salle de la session.
+      security: [{ session: [] }]
+      parameters:
+        - name: depuis
+          in: query
+          required: false
+          description: Champ `now` de la réponse précédente (5 minutes au plus en arrière).
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: "`now` (heure du serveur) et `passages` (identifiant et résultat)."
+          content: { application/json: {} }
+        "307": { description: Session absente ou rôle sans contrôle d'accès (redirection). }
+
+  /api/reception/qr-salle:
+    get:
+      tags: [Supervision]
+      summary: Code du moment du QR code de la salle (mode « Écran à l'accueil »)
+      description: Interrogée à chaque renouvellement (30 s) par le contrôle d'accès et l'écran d'entrée. Limitée à la salle de la session.
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: "`svg` (image du QR code) et `seconds` (durée avant renouvellement)."
+          content: { application/json: {} }
+        "307": { description: Session absente ou rôle sans contrôle d'accès (redirection). }
+        "409": { description: La salle n'est pas en mode « Écran à l'accueil ». }
+
   /api/recus/{id}:
     get:
       tags: [Documents]

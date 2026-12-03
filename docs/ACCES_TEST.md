@@ -74,6 +74,11 @@ UPDATE users SET two_factor_enabled = false WHERE email = 'admin@pilote.zahfit.l
 | Couper le Wi-Fi de l'appareil de l'accueil et scanner | accueil | Décision prise sur l'appareil, « 1 passage à synchroniser » ; envoyé au retour du réseau |
 | Paramètres → Contrôle d'accès : anti-passback à 0 | admin | Deux scans rapprochés sont acceptés |
 | « Fréquentation » | admin, gerant | Entrées par jour et par heure, motifs de refus, journal filtrable |
+| Paramètres → « QR code de la salle » → « Affiche imprimée » | admin | QR affiché, bouton « Imprimer l'affiche » |
+| « Mon QR Code » → « Scanner le QR de la salle » et viser l'affiche (autre écran) | adherent | Vert avec l'heure qui défile ; le passage s'annonce sur « Contrôle d'accès » de l'accueil |
+| « Créer un nouveau code », puis rescanner l'ancienne affiche | admin, adherent | Rouge « Code non reconnu » |
+| « Contrôle d'accès » (mode activé) → « Afficher en grand » | accueil | QR de la salle visible sur la page, puis en plein écran |
+| Mode « Écran à l'accueil » → « Contrôle d'accès » → « Ouvrir l'écran dédié » | accueil | Code plein écran renouvelé toutes les 30 s ; une photo de plus de 2 min est refusée |
 
 Sur l'appareil de l'accueil, l'écran de scan garde en cache les droits des adhérents (sans téléphone ni e-mail) pour fonctionner sans réseau. Utilisez un appareil réservé à l'accueil.
 

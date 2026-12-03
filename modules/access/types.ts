@@ -14,6 +14,16 @@ export type ScanResult = {
   antiPassbackMinutes: number;
 };
 
+/** Code du moment en mode « Écran », et sa durée avant renouvellement (GET /api/reception/qr-salle). */
+export type GateScreenCode = { svg: string; seconds: number };
+
+/** Passages récents par le QR de la salle (GET /api/reception/passages). */
+export type GatePassageFeed = {
+  /** Heure du serveur, à renvoyer à l'appel suivant */
+  now: string;
+  passages: { id: string; result: ScanResult }[];
+};
+
 /** Droits d'un adhérent, tels que mis en cache par l'écran de scan. */
 export type SnapshotMember = {
   id: string;

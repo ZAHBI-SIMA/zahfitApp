@@ -1,7 +1,8 @@
 import { audit } from "@/lib/audit";
 import type { Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
-import type { AccessMethod, AccessReason, MemberStatus } from "@/lib/generated/prisma/enums";
+import type { AccessMethod, AccessReason, GateQrMode, MemberStatus } from "@/lib/generated/prisma/enums";
+import { checkGateCode, readGateCode } from "@/modules/access/gate";
 import { generateBadgeCode, tenantDayKey, tenantDayKeys } from "@/modules/access/keys";
 import { evaluateAccess, localParts, type AccessDecision, type AccessSubscription } from "@/modules/access/rules";
 import { badgeHash, dayOfWindow, parseCredential, qrWindowStatus, verifyQrSignature } from "@/modules/access/token";
@@ -162,6 +163,26 @@ function toResult(
   };
 }
 
+const findPassage = (tx: Tx, tenantId: string, clientEventId: string) =>
+  tx.accessLog.findUnique({
+    where: { tenantId_clientEventId: { tenantId, clientEventId } },
+    include: { member: { select: memberSelect } },
+  });
+
+type LoggedPassage = NonNullable<Awaited<ReturnType<typeof findPassage>>>;
+
+/** Réponse d'un passage déjà journalisé. */
+function loggedResult(log: LoggedPassage, subscriptions: AccessSubscription[], antiPassbackMinutes: number): ScanResult {
+  const subscription = subscriptions.find((s) => s.id === log.subscriptionId) ?? null;
+  const decision = { granted: log.granted, reason: log.reason, subscription };
+  return toResult(decision, log.method, log.member, log.occurredAt, antiPassbackMinutes, true);
+}
+
+async function replay(tx: Tx, log: LoggedPassage, antiPassbackMinutes: number) {
+  const rights = log.memberId ? (await loadRights(tx, [log.memberId], null)).get(log.memberId) : null;
+  return loggedResult(log, rights?.subscriptions ?? [], antiPassbackMinutes);
+}
+
 /**
  * Scan à l'accueil : identifie, applique les règles, JOURNALISE (autorisé
  * comme refusé) et répond. La ligne de l'adhérent est verrouillée pendant
@@ -181,30 +202,31 @@ export async function checkAccess(
   const rules = await tenantRules(tx, actor.tenantId);
 
   if (input.clientEventId) {
-    const existing = await tx.accessLog.findUnique({
-      where: { tenantId_clientEventId: { tenantId: actor.tenantId, clientEventId: input.clientEventId } },
-      include: { member: { select: memberSelect } },
-    });
-    if (existing) {
-      const rights = existing.memberId ? (await loadRights(tx, [existing.memberId], null)).get(existing.memberId) : null;
-      const subscription = rights?.subscriptions.find((s) => s.id === existing.subscriptionId) ?? null;
-      return toResult(
-        { granted: existing.granted, reason: existing.reason, subscription },
-        existing.method,
-        existing.member,
-        existing.occurredAt,
-        rules.antiPassbackMinutes,
-        true,
-      );
-    }
+    const existing = await findPassage(tx, actor.tenantId, input.clientEventId);
+    if (existing) return replay(tx, existing, rules.antiPassbackMinutes);
   }
 
   const who = await identify(tx, actor.tenantId, input.credential, now);
-  let member: MemberRow | null = null;
-  if (who.memberId) {
-    await lockRow(tx, "members", who.memberId);
-    member = await tx.member.findUnique({ where: { id: who.memberId }, select: memberSelect });
-  }
+  if (who.memberId) await lockRow(tx, "members", who.memberId);
+  return decideAndRecord(tx, actor, rules, who, input.clientEventId ?? null, now);
+}
+
+/**
+ * Applique les règles à la personne identifiée, journalise le passage et
+ * rend la réponse. Commun aux deux sens du scan (accueil ou adhérent) ;
+ * la ligne de l'adhérent doit être verrouillée par l'appelant.
+ */
+async function decideAndRecord(
+  tx: Tx,
+  actor: Actor,
+  rules: Awaited<ReturnType<typeof tenantRules>>,
+  who: Identification,
+  clientEventId: string | null,
+  now: Date,
+): Promise<ScanResult> {
+  const member: MemberRow | null = who.memberId
+    ? await tx.member.findUnique({ where: { id: who.memberId }, select: memberSelect })
+    : null;
 
   let decision: AccessDecision;
   if (who.failure || !member) {
@@ -223,11 +245,102 @@ export async function checkAccess(
       granted: decision.granted,
       reason: decision.reason,
       scannedById: actor.userId,
-      clientEventId: input.clientEventId ?? null,
+      clientEventId,
       occurredAt: now,
     },
   });
   return toResult(decision, who.method, member, now, rules.antiPassbackMinutes);
+}
+
+// --- QR code de la salle, scanné par l'adhérent --------------------------------
+
+export function getGate(tx: Tx, tenantId: string) {
+  return tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { gateQrMode: true, gateQrVersion: true } });
+}
+
+export async function updateGateMode(tx: Tx, actor: { tenantId: string; userId: string }, mode: GateQrMode) {
+  const { gateQrMode } = await getGate(tx, actor.tenantId);
+  await tx.tenant.update({ where: { id: actor.tenantId }, data: { gateQrMode: mode } });
+  await audit(tx, {
+    tenantId: actor.tenantId,
+    actorUserId: actor.userId,
+    action: "tenant.gate.update",
+    entityType: "tenant",
+    entityId: actor.tenantId,
+    before: { gateQrMode },
+    after: { gateQrMode: mode },
+  });
+}
+
+/** Révoque tous les QR de la salle déjà imprimés, affichés ou photographiés. */
+export async function renewGateCode(tx: Tx, actor: { tenantId: string; userId: string }) {
+  const { gateQrVersion } = await tx.tenant.update({
+    where: { id: actor.tenantId },
+    data: { gateQrVersion: { increment: 1 } },
+    select: { gateQrVersion: true },
+  });
+  await audit(tx, {
+    tenantId: actor.tenantId,
+    actorUserId: actor.userId,
+    action: "tenant.gate.renew",
+    entityType: "tenant",
+    entityId: actor.tenantId,
+    after: { gateQrVersion },
+  });
+  return gateQrVersion;
+}
+
+/**
+ * L'adhérent scanne le QR de la salle. Son identité vient de sa SESSION,
+ * jamais du code scanné : le code prouve seulement qu'il est à la salle.
+ * Les règles d'accès (abonnement, horaires, quota, anti-passback) sont les
+ * mêmes qu'au scan par l'accueil.
+ */
+export async function selfCheckIn(
+  tx: Tx,
+  actor: { tenantId: string; userId: string },
+  input: { code: string; clientEventId: string },
+  now: Date = new Date(),
+): Promise<ScanResult> {
+  const rules = await tenantRules(tx, actor.tenantId);
+  const gate = await getGate(tx, actor.tenantId);
+  if (gate.gateQrMode === "OFF") {
+    throw new BusinessError("L'entrée par le QR code de la salle n'est pas activée. Présentez votre QR code à l'accueil.");
+  }
+  const own = await tx.member.findFirst({ where: { userId: actor.userId }, select: { id: true } });
+  if (!own) throw new BusinessError("Votre compte n'est pas relié à une fiche adhérent. Adressez-vous à l'accueil.");
+  const code = readGateCode(input.code);
+  if (!code) throw new BusinessError("Ce n'est pas le QR code d'entrée d'une salle ZAHFIT.");
+  if (code.tenantId !== actor.tenantId) throw new BusinessError("Ce QR code est celui d'une autre salle.");
+
+  await lockRow(tx, "members", own.id);
+  const existing = await findPassage(tx, actor.tenantId, input.clientEventId);
+  if (existing) {
+    // Sans ce contrôle, l'identifiant d'un autre passage rendrait la fiche d'un autre adhérent.
+    if (existing.memberId !== own.id) throw new BusinessError("Demande déjà traitée : scannez à nouveau le code.");
+    return replay(tx, existing, rules.antiPassbackMinutes);
+  }
+
+  const status = checkGateCode(code, { mode: gate.gateQrMode, version: gate.gateQrVersion }, now.getTime());
+  const failure = status === "valid" ? null : status === "expired" ? "EXPIRED_CODE" : "INVALID_CODE";
+  return decideAndRecord(tx, actor, rules, { method: "GATE", memberId: own.id, failure }, input.clientEventId, now);
+}
+
+/** Passages récents par le QR de la salle, pour que l'accueil voie qui vient d'entrer. */
+export async function recentGatePassages(tx: Tx, tenantId: string, since: Date) {
+  const { antiPassbackMinutes } = await tenantRules(tx, tenantId);
+  const logs = await tx.accessLog.findMany({
+    where: { method: "GATE", occurredAt: { gte: since } },
+    orderBy: { occurredAt: "desc" },
+    take: 20,
+    include: { member: { select: memberSelect } },
+  });
+  const memberIds = logs.map((l) => l.memberId).filter((id): id is string => !!id);
+  const rights = await loadRights(tx, memberIds, null);
+  return logs.reverse().map((log) => ({
+    id: log.id,
+    result: loggedResult(log, rights.get(log.memberId ?? "")?.subscriptions ?? [], antiPassbackMinutes),
+  }));
 }
 
 // --- Mode hors ligne ---------------------------------------------------------

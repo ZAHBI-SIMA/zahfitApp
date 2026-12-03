@@ -42,6 +42,12 @@ Une étape sans objet pour votre salle peut être passée ; vous y reviendrez à
 - **Planning** : salles de cours, types de cours, cours réguliers (le planning est prolongé automatiquement sur 8 semaines) ou séances ponctuelles.
 - **Réservations** : ouverture N jours avant la séance, annulation libre jusqu'à N heures avant (Paramètres). Liste d'attente et présences pointées par le coach.
 - **Contrôle d'accès** : QR code dynamique dans l'espace de l'adhérent (impossible à photocopier) ou badge physique révocable ; anti-retour configurable (60 min par défaut). L'écran de scan fonctionne aussi **hors connexion** et se synchronise ensuite.
+- **QR code de la salle** (Paramètres → « QR code de la salle ») : l'adhérent le scanne avec son téléphone et valide lui-même son entrée, avec les mêmes règles qu'à l'accueil. Désactivé par défaut ; deux modes :
+  - **Affiche imprimée** : à coller à l'entrée, sans matériel. Quelqu'un qui la photographie peut valider à distance : « Créer un nouveau code » annule toutes les anciennes affiches et photos.
+  - **Écran à l'accueil** : le code change toutes les 30 secondes (accepté environ 2 minutes). Pour une tablette à l'entrée, ouvrez « Contrôle d'accès » → « Ouvrir l'écran dédié ». La tablette reste connectée à un compte d'accueil : placez-la hors de portée ou activez le mode kiosque.
+  - Dans les deux modes, le QR de la salle est affiché sur la page « Contrôle d'accès » ; « Afficher en grand » le met en plein écran pour que l'adhérent le scanne.
+  - Les passages validés par téléphone s'annoncent sur l'écran « Contrôle d'accès » (nom et photo) en quelques secondes. Contrairement au scan à l'accueil, ce sens exige que le téléphone de l'adhérent ait du réseau.
+  - Le QR contient l'adresse publique de l'application (`APP_URL`) : réimprimez l'affiche si elle change.
 
 ## 6. Communication
 

@@ -42,6 +42,12 @@ export async function memberDayKeys(tenantId: string, memberId: string, now: Dat
   return Object.fromEntries(entries);
 }
 
+/** Signature d'un code du QR d'entrée de la salle, vérifiée par le serveur seul (≈ 128 bits). */
+export function gateSignature(tenantId: string, payload: string): string {
+  const mac = createHmac("sha256", masterSecret()).update(`zahfit-gate:${tenantId}:${payload}`).digest();
+  return toBase64Url(mac).slice(0, 22);
+}
+
 /** Nouveau code de badge : ZB- + 10 caractères (≈ 50 bits d'aléa). */
 export function generateBadgeCode(): string {
   let code = "";

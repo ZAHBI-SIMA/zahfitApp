@@ -100,4 +100,5 @@ export const ACCESS_REASON_LABELS: Record<AccessReason, string> = {
 export const ACCESS_METHOD_LABELS: Record<AccessMethod, string> = {
   QR: "QR Code",
   BADGE: "Badge",
+  GATE: "QR de la salle",
 };
