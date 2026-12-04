@@ -171,10 +171,13 @@ export function AccessScanner({
       refreshCacheInfo();
       inFlight.current = false;
       setBusy(false);
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     },
     [tenantId, refreshCacheInfo, beep],
   );
+
+  // Champ prêt pour la douchette, sans faire défiler la page (contrairement à `autoFocus`).
+  useEffect(() => inputRef.current?.focus({ preventScroll: true }), []);
 
   // --- Caméra ----------------------------------------------------------------
   useQrCamera(videoRef, {
@@ -264,11 +267,10 @@ export function AccessScanner({
           <Input
             ref={inputRef}
             name="credential"
-            autoFocus
             autoComplete="off"
             spellCheck={false}
             aria-label="Code scanné"
-            placeholder="Scannez (douchette) ou tapez le code du badge"
+            placeholder="Scannez ou tapez le code"
             className="h-11 font-mono"
           />
           <Button type="submit" className="h-11" disabled={busy}>

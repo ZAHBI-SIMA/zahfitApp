@@ -73,7 +73,7 @@ export async function Pricing() {
               </Button>
               <Link
                 href={`/souscrire?forfait=${plan.code}&periode=annuel`}
-                className="py-1 text-center text-sm font-medium text-brand hover:underline"
+                className="py-1 text-center text-sm font-medium text-brand hover:underline pointer-coarse:py-2.5"
               >
                 Payer à l&apos;année<span className="sr-only"> le forfait {plan.name}</span>
               </Link>

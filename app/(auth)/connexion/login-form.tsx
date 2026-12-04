@@ -47,7 +47,8 @@ export function LoginForm() {
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <Label htmlFor="password">Mot de passe</Label>
-          <Link href="/mot-de-passe-oublie" className="text-xs text-muted-foreground hover:underline">
+          {/* Marge négative : la zone touchable ne pousse pas le champ vers le bas. */}
+          <Link href="/mot-de-passe-oublie" className="-my-3 text-xs text-muted-foreground hover:underline">
             Mot de passe oublié ?
           </Link>
         </div>

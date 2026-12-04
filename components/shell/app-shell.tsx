@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { UserRound } from "lucide-react";
 import type { NavItem } from "@/lib/navigation";
 import { SPACE_LABELS, type Space } from "@/lib/rbac/spaces";
+import { cn } from "@/lib/utils";
 import { Logo } from "@/components/shell/logo";
+import { BottomNav, MobileDrawer } from "@/components/shell/mobile-nav";
 import { NavLinks } from "@/components/shell/nav-links";
 import { SignOutButton, ThemeToggle } from "@/components/shell/user-actions";
 import { NotificationLink } from "@/components/notifications/notification-link";
@@ -41,40 +43,54 @@ const NOTIFICATIONS_HREF: Record<Space, string> = {
   member: "/member/notifications",
 };
 
+/** Espaces utilisés surtout au téléphone : ils ont en plus une barre d'onglets en bas. */
+const BOTTOM_NAV_SPACES: Space[] = ["member", "coach"];
+
 export function AppShell(props: AppShellProps) {
   const brand = props.brand;
+  const bottomNav = BOTTOM_NAV_SPACES.includes(props.space);
+  // Même contenu dans la barre fixe (grand écran) et dans le tiroir (téléphone, tablette).
+  const menu = (
+    <>
+      <div className="pr-12 lg:pr-0">
+        {brand?.logoSrc ? (
+          <TenantLogoImage src={brand.logoSrc} name={brand.tenantName} />
+        ) : (
+          <Logo className="text-sidebar-foreground" />
+        )}
+        <p className="mt-3 text-xs uppercase tracking-wider opacity-70">{SPACE_LABELS[props.space]}</p>
+        {brand && <p className="mt-1 truncate text-sm font-medium">{brand.tenantName}</p>}
+      </div>
+      <nav aria-label="Navigation principale" className="flex-1">
+        <NavLinks items={props.nav} />
+      </nav>
+      <div className="border-t border-sidebar-border pt-4">
+        <SignOutButton className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
+      </div>
+    </>
+  );
   return (
-    <div className="tenant-theme flex min-h-screen flex-1 flex-col md:block md:h-screen md:min-h-0 md:overflow-hidden">
+    <div className="tenant-theme flex min-h-dvh flex-1 flex-col lg:block lg:h-dvh lg:min-h-0 lg:overflow-hidden">
       {brand && <TenantThemeStyle colors={brand.colors} />}
-      <aside className="flex flex-col gap-6 bg-sidebar p-4 text-sidebar-foreground md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-screen md:w-64 md:overflow-y-auto">
-        <div className="flex items-center justify-between md:block">
-          {brand?.logoSrc ? (
-            <TenantLogoImage src={brand.logoSrc} name={brand.tenantName} />
-          ) : (
-            <Logo className="text-sidebar-foreground" />
-          )}
-          <p className="text-xs uppercase tracking-wider opacity-70 md:mt-3">
-            {SPACE_LABELS[props.space]}
-          </p>
-          {brand && <p className="hidden truncate text-sm font-medium md:mt-1 md:block">{brand.tenantName}</p>}
-        </div>
-        <nav aria-label="Navigation principale" className="flex-1">
-          <NavLinks items={props.nav} />
-        </nav>
-        <div className="border-t border-sidebar-border pt-4">
-          <SignOutButton className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
-        </div>
+      <aside className="hidden bg-sidebar p-4 text-sidebar-foreground lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-64 lg:flex-col lg:gap-6 lg:overflow-y-auto">
+        {menu}
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col md:ml-64 md:h-screen md:min-h-0 md:overflow-y-auto">
-        <header className="sticky top-0 z-30 flex items-center justify-end gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-8">
-          <span className="mr-auto truncate text-sm font-medium">{SPACE_LABELS[props.space]}</span>
+      <div className="flex min-w-0 flex-1 flex-col lg:ml-64 lg:h-dvh lg:min-h-0 lg:overflow-y-auto">
+        <header className="sticky top-0 z-30 flex items-center gap-1 border-b bg-background/95 px-4 py-2 backdrop-blur sm:gap-2 md:px-8 lg:py-3">
+          <MobileDrawer>{menu}</MobileDrawer>
+          <div className="mr-auto min-w-0">
+            <p className="truncate text-sm font-semibold lg:hidden">{brand?.tenantName ?? "ZAHFIT"}</p>
+            <p className="truncate text-xs text-muted-foreground lg:text-sm lg:font-medium lg:text-foreground">
+              {SPACE_LABELS[props.space]}
+            </p>
+          </div>
           <ThemeToggle />
           <NotificationLink href={NOTIFICATIONS_HREF[props.space]} unreadCount={props.unreadNotifications} />
           <Link
             href={PROFILE_HREF[props.space]}
             aria-label="Mon profil"
-            className="inline-flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-w-0 shrink-0 items-center justify-center gap-2 rounded-lg px-1.5 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11 sm:px-2"
           >
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted">
               <UserRound className="size-4" aria-hidden />
@@ -109,17 +125,20 @@ export function AppShell(props: AppShellProps) {
             )}
           </div>
         )}
-        <main className="flex-1 px-4 py-6 md:px-8">{props.children}</main>
+        <main className={cn("mx-auto w-full min-w-0 max-w-[96rem] flex-1 px-4 py-6 md:px-8", bottomNav && "pb-24 lg:pb-6")}>
+          {props.children}
+        </main>
       </div>
+      {bottomNav && <BottomNav items={props.nav.slice(0, 4)} />}
     </div>
   );
 }
 
 export function ShellSkeleton() {
   return (
-    <div className="flex min-h-screen flex-1 flex-col md:block md:h-screen md:min-h-0 md:overflow-hidden" aria-busy="true">
-      <div className="h-16 bg-sidebar md:fixed md:inset-y-0 md:left-0 md:h-screen md:w-64" />
-      <div className="flex-1 animate-pulse p-8 md:ml-64 md:h-screen md:overflow-y-auto">
+    <div className="flex min-h-dvh flex-1 flex-col lg:block lg:h-dvh lg:min-h-0 lg:overflow-hidden" aria-busy="true">
+      <div className="h-15 border-b lg:fixed lg:inset-y-0 lg:left-0 lg:h-dvh lg:w-64 lg:border-0 lg:bg-sidebar" />
+      <div className="flex-1 animate-pulse px-4 py-6 md:px-8 lg:ml-64 lg:h-dvh lg:overflow-y-auto">
         <div className="h-6 w-48 rounded bg-muted" />
         <div className="mt-6 h-32 rounded-xl bg-muted" />
       </div>

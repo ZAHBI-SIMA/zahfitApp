@@ -23,7 +23,7 @@ import {
 import type { IconName, NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
-const ICONS: Record<IconName, LucideIcon> = {
+export const ICONS: Record<IconName, LucideIcon> = {
   dashboard: LayoutDashboard,
   building: Building2,
   users: Users,
@@ -39,6 +39,12 @@ const ICONS: Record<IconName, LucideIcon> = {
   help: LifeBuoy,
 };
 
+/** Actif aussi sur les sous-pages, sauf pour la racine d'un espace. */
+export function isActivePath(pathname: string, href: string) {
+  const isSpaceRoot = href.split("/").length === 2;
+  return isSpaceRoot ? pathname === href : pathname.startsWith(href);
+}
+
 export function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
 
@@ -53,12 +59,10 @@ export function NavLinks({ items }: { items: NavItem[] }) {
 
 function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
   const Icon = ICONS[item.icon];
-  // Actif aussi sur les sous-pages, sauf pour la racine de l'espace.
-  const isSpaceRoot = item.href.split("/").length === 2;
-  const active = isSpaceRoot ? pathname === item.href : pathname.startsWith(item.href);
+  const active = isActivePath(pathname, item.href);
   const [openState, setOpenState] = useState<{ pathname: string; expanded: boolean } | null>(null);
   const expanded = openState?.pathname === pathname ? openState.expanded : active;
-  const base = "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors";
+  const base = "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors pointer-coarse:min-h-11";
   const activeStyles = active
     ? "bg-sidebar-primary text-sidebar-primary-foreground"
     : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
@@ -97,7 +101,7 @@ function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
             aria-label={`${expanded ? "Réduire" : "Développer"} ${item.label}`}
             aria-expanded={expanded}
             onClick={() => setOpenState({ pathname, expanded: !expanded })}
-            className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring pointer-coarse:size-11"
           >
             <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} aria-hidden />
           </button>

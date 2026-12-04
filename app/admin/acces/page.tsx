@@ -24,7 +24,9 @@ const dayLabel = (iso: string) =>
   );
 
 /** Histogramme à une série : barres fines, extrémité arrondie, valeur max étiquetée, infobulle au survol. */
-function Bars({ data, label }: { data: { key: string; tick: string; value: number; title: string }[]; label: string }) {
+type Bar = { key: string; tick: string; over?: string; value: number; title: string };
+
+function Bars({ data, label }: { data: Bar[]; label: string }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const peak = data.reduce((best, d) => (d.value > best.value ? d : best), data[0]);
   return (
@@ -47,10 +49,12 @@ function Bars({ data, label }: { data: { key: string; tick: string; value: numbe
           </div>
         ))}
       </div>
-      <div className="flex gap-0.5 text-[10px] text-muted-foreground">
+      <div className="flex gap-0.5 text-[10px] leading-tight tabular-nums text-muted-foreground">
         {data.map((d) => (
-          <span key={d.key} className="flex-1 truncate text-center">
-            {d.tick}
+          <span key={d.key} className="flex min-w-0 flex-1 flex-col items-center whitespace-nowrap">
+            {/* Le jour de la semaine ne tient pas sous 14 barres sur un téléphone. */}
+            {d.over && <span className="hidden sm:block">{d.over}</span>}
+            <span>{d.tick}</span>
           </span>
         ))}
       </div>
@@ -98,7 +102,8 @@ export default async function AccessPage({ searchParams }: PageProps<"/admin/acc
             label="Entrées autorisées par jour"
             data={overview.days.map((d) => ({
               key: d.day,
-              tick: dayLabel(d.day),
+              over: dayLabel(d.day).split(" ")[0],
+              tick: String(Number(d.day.slice(8))),
               value: d.granted,
               title: `${dayLabel(d.day)} : ${d.granted} entrée(s), ${d.members} adhérent(s), ${d.denied} refus`,
             }))}
@@ -172,7 +177,7 @@ export default async function AccessPage({ searchParams }: PageProps<"/admin/acc
                 href={f.value === "tous" ? "/admin/acces" : `/admin/acces?filtre=${f.value}`}
                 aria-current={f === filter ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-2.5 py-1",
+                  "inline-flex items-center rounded-md px-2.5 py-1 pointer-coarse:min-h-11",
                   f === filter ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted",
                 )}
               >

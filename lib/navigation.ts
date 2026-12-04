@@ -20,6 +20,8 @@ export type IconName =
 export type NavItem = {
   href: string;
   label: string;
+  /** Libellé court pour la barre d'onglets du téléphone. */
+  shortLabel?: string;
   icon: IconName;
   /** Masqué si le rôle n'a pas cette permission. */
   permission?: Permission;
@@ -147,17 +149,17 @@ export const NAVIGATION: Record<Space, NavItem[]> = {
     { href: "/reception/caisse", label: "Caisse", icon: "wallet", permission: "cash.operate" },
   ],
   coach: [
-    { href: "/coach", label: "Mes cours", icon: "calendar", feature: "CLASSES" },
+    { href: "/coach", label: "Mes cours", shortLabel: "Cours", icon: "calendar", feature: "CLASSES" },
     { href: "/coach/planning", label: "Planning", icon: "calendar", feature: "CLASSES" },
-    { href: "/coach/profil", label: "Mon profil", icon: "user" },
+    { href: "/coach/profil", label: "Mon profil", shortLabel: "Profil", icon: "user" },
   ],
   member: [
-    { href: "/member", label: "Mon abonnement", icon: "card" },
-    { href: "/member/qr", label: "Mon QR Code", icon: "qr", feature: "ACCESS_CONTROL" },
-    { href: "/member/reservations", label: "Réservations", icon: "calendar", feature: "CLASSES" },
+    { href: "/member", label: "Mon abonnement", shortLabel: "Abonnement", icon: "card" },
+    { href: "/member/qr", label: "Mon QR Code", shortLabel: "QR Code", icon: "qr", feature: "ACCESS_CONTROL" },
+    { href: "/member/reservations", label: "Réservations", shortLabel: "Cours", icon: "calendar", feature: "CLASSES" },
     { href: "/member/boutique", label: "Boutique", icon: "card", feature: "SHOP" },
-    { href: "/member/notifications", label: "Notifications", icon: "bell" },
+    { href: "/member/notifications", label: "Notifications", shortLabel: "Alertes", icon: "bell" },
     { href: "/member/historique", label: "Historique", icon: "calendar" },
-    { href: "/member/profil", label: "Mon profil", icon: "user" },
+    { href: "/member/profil", label: "Mon profil", shortLabel: "Profil", icon: "user" },
   ],
 };

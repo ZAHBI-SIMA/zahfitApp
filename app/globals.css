@@ -133,5 +133,55 @@
   }
   html {
     @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  /* Coupures de lignes équilibrées, quelle que soit la largeur de l'écran. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+  /* Une longue adresse e-mail ou référence passe à la ligne au lieu de déborder. */
+  dd {
+    overflow-wrap: anywhere;
+  }
+  /* Un enfant de grille ne s'élargit pas à la taille de son contenu : tableaux et graphiques défilent. */
+  :where(.grid > *) {
+    min-width: 0;
+  }
+  /* Un élément `sr-only` (absolu) reste dans sa zone défilante au lieu d'élargir la page. */
+  :where(.overflow-x-auto) {
+    position: relative;
+  }
+  /* Les montants s'alignent en colonne. */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Écran tactile (téléphone, tablette) : contrôles assez grands pour un doigt. */
+  @media (pointer: coarse) {
+    :where(button, summary) {
+      min-height: 2.5rem;
+    }
+    :where(summary) {
+      align-content: center;
+    }
+    :where(select, input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"], [type="color"])) {
+      min-height: 2.75rem;
+    }
+    /* Liens présentés comme des boutons ou des onglets (arrondis). */
+    :where(a[class*="rounded-"]) {
+      min-height: 2.5rem;
+      align-content: center;
+    }
+    /* Liens texte : zone touchable élargie ; sur un lien en ligne, les lignes ne bougent pas. */
+    :where(a[class*="underline"], nav a:not([class*="rounded-"])) {
+      padding-block: 0.75rem;
+    }
   }
 }
