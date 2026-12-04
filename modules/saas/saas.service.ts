@@ -144,7 +144,6 @@ export const saasPlanSchema = z.object({
   name: requiredText("Le nom", 40),
   description: optionalText(300),
   monthlyPriceXof: amount("Le prix mensuel"),
-  setupFeeXof: amount("Les frais d'installation"),
   features: z
     .union([z.string(), z.array(z.string())])
     .optional()

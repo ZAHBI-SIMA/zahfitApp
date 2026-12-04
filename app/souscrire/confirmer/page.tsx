@@ -52,7 +52,7 @@ async function Confirm({ searchParams }: { searchParams: Promise<Record<string, 
         <ActivateForm token={token} hasAccount={signup.hasAccount} />
       </div>
       <aside className="rounded-xl border bg-card p-5">
-        <BillingTerms plan={signup.saasPlan} />
+        <BillingTerms plan={signup.saasPlan} cycle={signup.billingCycle} />
       </aside>
     </div>
   );

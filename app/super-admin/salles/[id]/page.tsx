@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as z from "zod";
 import { PageHeader, StatCard } from "@/components/shell/page-header";
-import { ExtendTrialForm } from "@/components/billing/billing-forms";
+import { BillingCycleForm, ExtendTrialForm } from "@/components/billing/billing-forms";
 import { InvoiceList } from "@/components/billing/invoice-list";
 import { TenantPlanForm } from "@/components/saas/saas-forms";
 import { UsageMeter } from "@/components/saas/usage-meter";
@@ -17,7 +17,7 @@ import { withPlatform } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import { ROLE_LABELS, TENANT_STATUS_LABELS } from "@/lib/labels";
 import { requireSuperAdmin } from "@/lib/session";
-import { SAAS_STATUS_LABELS } from "@/modules/billing/billing.rules";
+import { BILLING_CYCLE_LABELS, SAAS_STATUS_LABELS } from "@/modules/billing/billing.rules";
 import { tenantBilling } from "@/modules/billing/billing.service";
 import { FEATURE_LABELS } from "@/modules/saas/features";
 import { todayCalendar } from "@/modules/subscriptions/dates";
@@ -116,6 +116,7 @@ export default async function TenantDetailPage({ params, searchParams }: PagePro
           Abonnement : {billing.subscription ? SAAS_STATUS_LABELS[billing.subscription.status] : "sans facturation"}
         </h2>
         <p className="mb-4 text-xs text-muted-foreground">
+          {billing.subscription && <>Formule {BILLING_CYCLE_LABELS[billing.subscription.billingCycle].toLowerCase()} · </>}
           {billing.subscription?.status === "TRIALING" && billing.subscription.trialEndsOn && (
             <>Essai jusqu&apos;au {formatDate(billing.subscription.trialEndsOn)} · </>
           )}
@@ -127,9 +128,15 @@ export default async function TenantDetailPage({ params, searchParams }: PagePro
           )}
           Reste à régler : {billing.openTotal} FCFA
         </p>
-        {billing.subscription?.status === "TRIALING" && (
-          <div className="mb-4 max-w-md">
-            <ExtendTrialForm tenantId={tenant.id} />
+        {billing.subscription && billing.subscription.status !== "CANCELLED" && (
+          <div className="mb-4 flex flex-wrap items-start gap-6">
+            {/* key : le formulaire se reconstruit après un changement de formule. */}
+            <BillingCycleForm
+              key={billing.subscription.billingCycle}
+              tenantId={tenant.id}
+              current={billing.subscription.billingCycle}
+            />
+            {billing.subscription.status === "TRIALING" && <ExtendTrialForm tenantId={tenant.id} />}
           </div>
         )}
         <InvoiceList invoices={billing.invoices.slice(0, 6)} canPay={false} today={todayCalendar()} />

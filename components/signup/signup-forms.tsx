@@ -6,12 +6,13 @@ import { useFormAction } from "@/components/forms/use-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatXof } from "@/lib/format";
+import type { SaasBillingCycle } from "@/lib/generated/prisma/enums";
 import { cn } from "@/lib/utils";
-import { BILLING_RULES } from "@/modules/billing/billing.rules";
+import { annualPriceXof, BILLING_CYCLE_LABELS, BILLING_CYCLES, BILLING_RULES } from "@/modules/billing/billing.rules";
 import { activateSignupAction, requestSignupAction } from "@/modules/signup/signup.actions";
 import { PASSWORD_MIN } from "@/modules/signup/signup.schema";
 
-type Plan = { code: string; name: string; monthlyPriceXof: number; setupFeeXof: number };
+type Plan = { code: string; name: string; monthlyPriceXof: number };
 
 const CTA = "h-12 w-full bg-brand text-base font-semibold text-brand-foreground hover:bg-brand/90";
 
@@ -31,42 +32,68 @@ export function FunnelSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
   );
 }
 
-/** Ce que le prospect paiera, et quand. Les délais viennent des règles de facturation. */
-export function BillingTerms({ plan }: { plan: { name: string; monthlyPriceXof: number; setupFeeXof: number } }) {
+function Term({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="shrink-0 font-semibold">{value}</dd>
+    </div>
+  );
+}
+
+/** Ce que le prospect paiera, et quand. Montants et délais viennent des règles de facturation. */
+export function BillingTerms({ plan, cycle }: { plan: { name: string; monthlyPriceXof: number }; cycle: SaasBillingCycle }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
-      <p className="text-base font-semibold">Forfait {plan.name}</p>
+      <p className="text-base font-semibold">
+        Forfait {plan.name}, formule {BILLING_CYCLE_LABELS[cycle].toLowerCase()}
+      </p>
       <dl className="flex flex-col gap-2">
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">À payer maintenant</dt>
-          <dd className="font-semibold">{formatXof(0)}</dd>
-        </div>
-        {plan.setupFeeXof > 0 && (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Installation, sous {BILLING_RULES.paymentTermsDays} jours</dt>
-            <dd className="font-semibold">{formatXof(plan.setupFeeXof)}</dd>
-          </div>
-        )}
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">Abonnement, {BILLING_RULES.trialDays} premiers jours</dt>
-          <dd className="font-semibold">Offert</dd>
-        </div>
-        <div className="flex justify-between gap-3 border-t pt-2">
-          <dt className="text-muted-foreground">Ensuite, chaque mois d&apos;avance</dt>
-          <dd className="font-semibold">{formatXof(plan.monthlyPriceXof)}</dd>
+        <Term label="À payer maintenant" value={formatXof(0)} />
+        <Term label={`Premier mois (${BILLING_RULES.trialDays} jours)`} value="Offert" />
+        <div className="flex flex-col gap-2 border-t pt-2">
+          {cycle === "ANNUAL" ? (
+            <>
+              <Term
+                label={`Ensuite, la première année (${BILLING_RULES.annualDiscountMonths} mois de réduction)`}
+                value={formatXof(annualPriceXof(plan.monthlyPriceXof, true))}
+              />
+              <Term label="Puis chaque année" value={formatXof(annualPriceXof(plan.monthlyPriceXof, false))} />
+            </>
+          ) : (
+            <Term label="Ensuite, chaque mois d'avance" value={formatXof(plan.monthlyPriceXof)} />
+          )}
         </div>
       </dl>
       <p className="text-xs text-muted-foreground">
-        Paiement par Mobile Money, sans carte bancaire. Facture impayée : lecture seule après {BILLING_RULES.readOnlyAfterDays}{" "}
-        jours de retard, suspension après {BILLING_RULES.suspendAfterDays} jours ; vos données sont conservées.
+        Aucun frais d&apos;installation. Chaque facture se règle en Mobile Money sous {BILLING_RULES.paymentTermsDays} jours.
+        Retard : lecture seule après {BILLING_RULES.readOnlyAfterDays} jours, suspension après{" "}
+        {BILLING_RULES.suspendAfterDays} jours ; vos données sont conservées.
       </p>
     </div>
   );
 }
 
-export function SubscribeForm({ plans, initialPlan }: { plans: Plan[]; initialPlan: string }) {
+const CHOICE =
+  "flex cursor-pointer flex-col rounded-lg border p-3 has-checked:border-brand has-checked:bg-brand/10 has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
+
+const CYCLE_HINTS: Record<SaasBillingCycle, string> = {
+  MONTHLY: "Vous payez chaque mois",
+  ANNUAL: `${BILLING_RULES.annualDiscountMonths} mois de réduction la première année`,
+};
+
+export function SubscribeForm({
+  plans,
+  initialPlan,
+  initialCycle,
+}: {
+  plans: Plan[];
+  initialPlan: string;
+  initialCycle: SaasBillingCycle;
+}) {
   const { state, pending, onSubmit } = useFormAction(requestSignupAction);
   const [code, setCode] = useState(initialPlan);
+  const [cycle, setCycle] = useState(initialCycle);
   const plan = plans.find((p) => p.code === code) ?? plans[0];
 
   return (
@@ -74,13 +101,30 @@ export function SubscribeForm({ plans, initialPlan }: { plans: Plan[]; initialPl
       <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-xl border bg-card p-5" noValidate>
         <FormMessage state={state} />
         <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">Votre formule de paiement</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {BILLING_CYCLES.map((c) => (
+              <label key={c} className={CHOICE}>
+                <input
+                  type="radio"
+                  name="billingCycle"
+                  value={c}
+                  checked={c === cycle}
+                  onChange={() => setCycle(c)}
+                  className="sr-only"
+                />
+                <span className="font-semibold">{BILLING_CYCLE_LABELS[c]}</span>
+                <span className="text-xs text-muted-foreground">{CYCLE_HINTS[c]}</span>
+              </label>
+            ))}
+          </div>
+          {state.errors?.billingCycle && <p className="text-xs text-destructive">{state.errors.billingCycle[0]}</p>}
+        </fieldset>
+        <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">Votre forfait</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {plans.map((p) => (
-              <label
-                key={p.code}
-                className="flex cursor-pointer flex-col rounded-lg border p-3 has-checked:border-brand has-checked:bg-brand/10 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-              >
+              <label key={p.code} className={CHOICE}>
                 <input
                   type="radio"
                   name="planCode"
@@ -90,7 +134,11 @@ export function SubscribeForm({ plans, initialPlan }: { plans: Plan[]; initialPl
                   className="sr-only"
                 />
                 <span className="font-semibold">{p.name}</span>
-                <span className="text-xs text-muted-foreground">{formatXof(p.monthlyPriceXof)} / mois</span>
+                <span className="text-xs text-muted-foreground">
+                  {cycle === "ANNUAL"
+                    ? `${formatXof(annualPriceXof(p.monthlyPriceXof, true))} la 1re année`
+                    : `${formatXof(p.monthlyPriceXof)} / mois`}
+                </span>
               </label>
             ))}
           </div>
@@ -130,7 +178,7 @@ export function SubscribeForm({ plans, initialPlan }: { plans: Plan[]; initialPl
         </p>
       </form>
       <aside className="rounded-xl border bg-card p-5 lg:sticky lg:top-6" aria-live="polite">
-        <BillingTerms plan={plan} />
+        <BillingTerms plan={plan} cycle={cycle} />
       </aside>
     </div>
   );

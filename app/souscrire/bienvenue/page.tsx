@@ -6,14 +6,16 @@ import { InvoiceList } from "@/components/billing/invoice-list";
 import { FunnelSteps } from "@/components/signup/signup-forms";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/lib/db";
+import { formatDate, formatXof } from "@/lib/format";
 import { can } from "@/lib/rbac/permissions";
 import { getSessionUser, getTenantContext } from "@/lib/session";
+import { annualPriceXof, BILLING_RULES } from "@/modules/billing/billing.rules";
 import { tenantBilling } from "@/modules/billing/billing.service";
-import { todayCalendar } from "@/modules/subscriptions/dates";
+import { addDays, todayCalendar } from "@/modules/subscriptions/dates";
 
 export const metadata: Metadata = { title: "Bienvenue", robots: { index: false } };
 
-/** Étape 4 : la salle est ouverte. Régler l'installation, puis démarrer. */
+/** Étape 4 : la salle est ouverte, le premier mois est offert. */
 export default function WelcomePage({ searchParams }: PageProps<"/souscrire/bienvenue">) {
   return (
     <>
@@ -47,8 +49,25 @@ async function Welcome({ searchParams }: { searchParams: Promise<Record<string, 
   }
 
   const billing = can(ctx.role, "billing.settings.manage")
-    ? await withTenant(ctx.tenant.id, ctx.user.id, (tx) => tenantBilling(tx, ctx.tenant.id))
+    ? await withTenant(ctx.tenant.id, ctx.user.id, async (tx) => ({
+        ...(await tenantBilling(tx, ctx.tenant.id)),
+        plan: await tx.saasPlan.findUniqueOrThrow({ where: { id: ctx.plan.id }, select: { monthlyPriceXof: true } }),
+      }))
     : null;
+  const sub = billing?.subscription;
+  // Pendant le mois offert : date et montant de la première facture.
+  const firstInvoice =
+    billing && sub?.status === "TRIALING" && sub.trialEndsOn
+      ? {
+          trialEndsOn: sub.trialEndsOn,
+          issuedOn: addDays(sub.trialEndsOn, 1),
+          amountXof:
+            sub.billingCycle === "ANNUAL"
+              ? annualPriceXof(billing.plan.monthlyPriceXof, true)
+              : billing.plan.monthlyPriceXof,
+          period: sub.billingCycle === "ANNUAL" ? "la première année" : "le premier mois payant",
+        }
+      : null;
   // La double authentification, quand elle est exigée, précède tout paiement.
   const needs2fa = process.env.ENFORCE_2FA !== "false" && !ctx.user.twoFactorEnabled;
 
@@ -73,10 +92,23 @@ async function Welcome({ searchParams }: { searchParams: Promise<Record<string, 
         </section>
       )}
 
+      {firstInvoice && (
+        <section className="rounded-xl border bg-card p-5" aria-labelledby="mois-offert">
+          <h2 id="mois-offert" className="font-semibold">
+            Premier mois offert jusqu&apos;au {formatDate(firstInvoice.trialEndsOn)}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Rien à payer aujourd&apos;hui. Votre première facture, {formatXof(firstInvoice.amountXof)} pour{" "}
+            {firstInvoice.period}, sera émise le {formatDate(firstInvoice.issuedOn)} et payable sous{" "}
+            {BILLING_RULES.paymentTermsDays} jours en Mobile Money.
+          </p>
+        </section>
+      )}
+
       {billing && billing.open.length > 0 && (
         <section className="flex flex-col gap-3" aria-labelledby="regler">
           <h2 id="regler" className="font-semibold">
-            Réglez votre installation
+            Factures à régler
           </h2>
           <InvoiceList invoices={billing.open} canPay={!needs2fa} today={todayCalendar()} />
         </section>

@@ -51,8 +51,8 @@ const credential = (userId: string) => owner.account.findFirst({ where: { userId
 beforeAll(async () => {
   await owner.saasPlan.createMany({
     data: [
-      { ...PLAN, name: "Souscription test", monthlyPriceXof: 30_000, setupFeeXof: 150_000, features: [] },
-      { ...CLOSED_PLAN, name: "Retiré", monthlyPriceXof: 1_000, setupFeeXof: 0, features: [], isActive: false },
+      { ...PLAN, name: "Souscription test", monthlyPriceXof: 30_000, features: [] },
+      { ...CLOSED_PLAN, name: "Retiré", monthlyPriceXof: 1_000, features: [], isActive: false },
     ],
   });
 });
@@ -113,7 +113,7 @@ describe("Parcours complet", () => {
     expect(await withTenant(randomUUID(), "inconnu", (tx) => tx.saasSignup.count())).toBe(0);
   });
 
-  it("le lien ouvre la salle, son administrateur, l'essai et la facture d'installation", async () => {
+  it("le lien ouvre la salle, son administrateur et le mois offert, sans aucune facture", async () => {
     const result = await activateSignup(activation(token, PASSWORD));
     expect(result).toMatchObject({ email: email("neuf"), passwordWasSet: true });
 
@@ -131,11 +131,10 @@ describe("Parcours complet", () => {
     });
     expect(await owner.tenantSubscription.findUniqueOrThrow({ where: { tenantId: tenant.id } })).toMatchObject({
       status: "TRIALING",
+      billingCycle: "MONTHLY",
       trialEndsOn: addDays(todayCalendar(), 30),
     });
-    expect(await owner.saasInvoice.findMany({ where: { tenantId: tenant.id } })).toMatchObject([
-      { kind: "SETUP", amountXof: 150_000, status: "OPEN", dueOn: addDays(todayCalendar(), 7) },
-    ]);
+    expect(await owner.saasInvoice.count({ where: { tenantId: tenant.id } })).toBe(0);
     expect(await owner.auditLog.count({ where: { tenantId: tenant.id, action: "tenant.self_signup" } })).toBe(1);
     expect(await owner.saasSignup.findFirst({ where: { createdTenantId: tenant.id } })).not.toBeNull();
   });
@@ -185,6 +184,19 @@ describe("Cas limites", () => {
     );
     expect(new Set(slugs).size).toBe(slugs.length);
     expect((await owner.tenant.findUniqueOrThrow({ where: { id: tenantId } })).slug).toMatch(/-\d+$/);
+  });
+
+  it("la formule annuelle choisie suit la demande jusqu'à l'abonnement, avec le même mois offert", async () => {
+    expect(signupRequestSchema.safeParse({ ...request("x"), conditions: "on", billingCycle: "WEEKLY" }).success).toBe(false);
+    const { token } = await requestSignup(request("annuel", { gymName: `Annuelle ${run}`, billingCycle: "ANNUAL" }));
+    expect(await readSignup(token)).toMatchObject({ billingCycle: "ANNUAL" });
+    const { tenantId } = await activateSignup(activation(token, PASSWORD));
+    expect(await owner.tenantSubscription.findUniqueOrThrow({ where: { tenantId } })).toMatchObject({
+      status: "TRIALING",
+      billingCycle: "ANNUAL",
+      trialEndsOn: addDays(todayCalendar(), 30),
+    });
+    expect(await owner.saasInvoice.count({ where: { tenantId } })).toBe(0);
   });
 
   it("un double clic sur le même lien n'ouvre qu'une salle", async () => {

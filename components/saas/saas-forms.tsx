@@ -14,7 +14,6 @@ type PlanValues = {
   name: string;
   description: string | null;
   monthlyPriceXof: number;
-  setupFeeXof: number;
   features: SaasFeature[];
   maxMembers: number | null;
   maxStaff: number | null;
@@ -48,9 +47,6 @@ export function SaasPlanForm({ plan }: { plan?: PlanValues }) {
             defaultValue={plan?.monthlyPriceXof}
             required
           />
-        </Field>
-        <Field name="setupFeeXof" label="Installation (FCFA) *" state={state}>
-          <Input id={id("setupFeeXof")} name="setupFeeXof" inputMode="numeric" defaultValue={plan?.setupFeeXof ?? 0} required />
         </Field>
         <Field name="description" label="Description" state={state} className="sm:col-span-4">
           <Input id={id("description")} name="description" defaultValue={plan?.description ?? ""} />

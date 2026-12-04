@@ -1,12 +1,15 @@
-import type { SaasSubscriptionStatus } from "@/lib/generated/prisma/enums";
+import type { SaasBillingCycle, SaasInvoiceKind, SaasSubscriptionStatus } from "@/lib/generated/prisma/enums";
 
 /**
  * Conditions contractuelles de l'abonnement ZAHFIT (fichier PUR : un seul
  * endroit à modifier si le contrat évolue). Jours calendaires, Africa/Abidjan.
+ * La salle ne paie que son abonnement : aucun frais d'installation.
  */
 export const BILLING_RULES = {
-  /** Période d'essai offerte à la création d'une salle */
+  /** Premier mois offert à la création d'une salle, en mensuel comme en annuel */
   trialDays: 30,
+  /** En annuel, mois non facturés la PREMIÈRE année seulement */
+  annualDiscountMonths: 2,
   /** Délai de paiement d'une facture après son émission */
   paymentTermsDays: 7,
   /** Retard à partir duquel le personnel passe en lecture seule */
@@ -52,5 +55,20 @@ export const SAAS_STATUS_LABELS: Record<SaasSubscriptionStatus, string> = {
   SUSPENDED: "Suspendu (impayé)",
   CANCELLED: "Résilié",
 };
+
+export const BILLING_CYCLES = ["MONTHLY", "ANNUAL"] as const satisfies readonly SaasBillingCycle[];
+
+/** Accordés à « formule » : « Formule mensuelle », « Formule annuelle ». */
+export const BILLING_CYCLE_LABELS: Record<SaasBillingCycle, string> = { MONTHLY: "Mensuelle", ANNUAL: "Annuelle" };
+
+export const INVOICE_KIND_LABELS: Record<SaasInvoiceKind, string> = {
+  SETUP: "Installation",
+  MONTHLY: "Abonnement",
+  ANNUAL: "Abonnement annuel",
+};
+
+/** Prix d'une année d'abonnement ; la première bénéficie de la réduction. */
+export const annualPriceXof = (monthlyPriceXof: number, firstYear: boolean) =>
+  monthlyPriceXof * (12 - (firstYear ? BILLING_RULES.annualDiscountMonths : 0));
 
 export const invoiceNumber = (seq: number) => `ZD-${String(seq).padStart(6, "0")}`;

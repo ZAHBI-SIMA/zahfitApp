@@ -6,7 +6,7 @@ import { withTenant } from "@/lib/db";
 import { formatDate, formatXof } from "@/lib/format";
 import { can } from "@/lib/rbac/permissions";
 import { requireSpace } from "@/lib/session";
-import { BILLING_RULES, SAAS_STATUS_LABELS } from "@/modules/billing/billing.rules";
+import { BILLING_CYCLE_LABELS, BILLING_RULES, SAAS_STATUS_LABELS } from "@/modules/billing/billing.rules";
 import { tenantBilling } from "@/modules/billing/billing.service";
 import { todayCalendar } from "@/modules/subscriptions/dates";
 
@@ -22,7 +22,9 @@ export default async function TenantBillingPage() {
     <>
       <PageHeader
         title="Abonnement ZAHFIT"
-        description={`Forfait ${ctx.plan.name} · factures ZahDigit et règlement en Mobile Money.`}
+        description={`Forfait ${ctx.plan.name}${
+          sub ? `, formule ${BILLING_CYCLE_LABELS[sub.billingCycle].toLowerCase()}` : ""
+        } · factures ZahDigit et règlement en Mobile Money.`}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Statut" value={sub ? SAAS_STATUS_LABELS[sub.status] : "—"} />

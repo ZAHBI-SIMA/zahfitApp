@@ -3,16 +3,23 @@ import { audit } from "@/lib/audit";
 import { withDbContext, type Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { formatDate, formatXof } from "@/lib/format";
-import type { SaasInvoiceKind, SaasSubscriptionStatus } from "@/lib/generated/prisma/enums";
+import type { SaasBillingCycle, SaasSubscriptionStatus } from "@/lib/generated/prisma/enums";
 import { sendMail } from "@/lib/mail";
 import { optionalText, requiredText } from "@/lib/validation";
-import { BILLING_RULES, invoiceNumber, overdueStatus, reminderDue } from "@/modules/billing/billing.rules";
+import {
+  annualPriceXof,
+  BILLING_CYCLES,
+  BILLING_RULES,
+  invoiceNumber,
+  overdueStatus,
+  reminderDue,
+} from "@/modules/billing/billing.rules";
 import type { PaymentProvider } from "@/modules/payments/providers";
 import { addDays, computeEndDate, daysBetween, todayCalendar } from "@/modules/subscriptions/dates";
 
 /**
- * Facturation ZahDigit → salles : essai, factures d'installation et
- * mensuelles (d'avance), paiement Mobile Money par la salle, relances,
+ * Facturation ZahDigit → salles : premier mois offert, abonnement mensuel ou
+ * annuel facturé d'avance, paiement Mobile Money par la salle, relances,
  * retard → lecture seule → suspension, réactivation au paiement.
  *
  * Toutes les écritures se font en contexte PLATEFORME (tâche planifiée,
@@ -20,7 +27,8 @@ import { addDays, computeEndDate, daysBetween, todayCalendar } from "@/modules/s
  */
 
 const platform = <T>(fn: (tx: Tx) => Promise<T>) => withDbContext({ platform: true }, fn);
-type Plan = { code: string; name: string; monthlyPriceXof: number; setupFeeXof: number };
+type Plan = { code: string; name: string; monthlyPriceXof: number };
+type Period = { start: Date; end: Date };
 type Mail = Parameters<typeof sendMail>[0];
 
 // --- Factures -----------------------------------------------------------------------
@@ -33,21 +41,29 @@ async function nextInvoiceNumber(tx: Tx) {
   return invoiceNumber(row.value);
 }
 
+/** Années d'abonnement annuel déjà facturées (hors factures annulées). */
+const billedYears = (tx: Tx, tenantId: string) =>
+  tx.saasInvoice.count({ where: { tenantId, kind: "ANNUAL", status: { not: "VOID" } } });
+
+/** Facture d'avance une période d'abonnement, mensuelle ou annuelle. */
 async function issueInvoice(
   tx: Tx,
-  input: { tenantId: string; kind: SaasInvoiceKind; plan: Plan; today: Date; periodStart?: Date; periodEnd?: Date },
+  input: { tenantId: string; cycle: SaasBillingCycle; plan: Plan; today: Date; period: Period },
 ) {
-  const amount = input.kind === "SETUP" ? input.plan.setupFeeXof : input.plan.monthlyPriceXof;
-  if (amount <= 0) return null; // forfait gratuit ou installation offerte : rien à facturer
+  const amount =
+    input.cycle === "ANNUAL"
+      ? annualPriceXof(input.plan.monthlyPriceXof, (await billedYears(tx, input.tenantId)) === 0)
+      : input.plan.monthlyPriceXof;
+  if (amount <= 0) return null; // forfait gratuit : rien à facturer
   const invoice = await tx.saasInvoice.create({
     data: {
       tenantId: input.tenantId,
       number: await nextInvoiceNumber(tx),
-      kind: input.kind,
+      kind: input.cycle,
       planCode: input.plan.code,
       planName: input.plan.name,
-      periodStart: input.periodStart,
-      periodEnd: input.periodEnd,
+      periodStart: input.period.start,
+      periodEnd: input.period.end,
       amountXof: amount,
       issuedOn: input.today,
       dueOn: addDays(input.today, BILLING_RULES.paymentTermsDays),
@@ -58,7 +74,7 @@ async function issueInvoice(
     action: "saas_invoice.issue",
     entityType: "saas_invoice",
     entityId: invoice.id,
-    after: { number: invoice.number, kind: input.kind, amountXof: amount },
+    after: { number: invoice.number, kind: input.cycle, amountXof: amount },
   });
   return invoice;
 }
@@ -66,27 +82,38 @@ async function issueInvoice(
 async function loadPlan(tx: Tx, tenantId: string): Promise<Plan> {
   const { saasPlan } = await tx.tenant.findUniqueOrThrow({
     where: { id: tenantId },
-    select: { saasPlan: { select: { code: true, name: true, monthlyPriceXof: true, setupFeeXof: true } } },
+    select: { saasPlan: { select: { code: true, name: true, monthlyPriceXof: true } } },
   });
   return saasPlan;
 }
 
-const monthlyPeriod = (start: Date) => ({ start, end: computeEndDate(start, 1, "MONTH") });
+const billingPeriod = (cycle: SaasBillingCycle, start: Date): Period => ({
+  start,
+  end: computeEndDate(start, 1, cycle === "ANNUAL" ? "YEAR" : "MONTH"),
+});
 
-/** Ouverture de la facturation d'une nouvelle salle : essai + facture d'installation. CONTEXTE PLATEFORME. */
-export async function startTenantBilling(tx: Tx, actorId: string | null, tenantId: string, today = todayCalendar()) {
+/**
+ * Ouverture de la facturation d'une nouvelle salle : premier mois offert, rien
+ * à payer avant sa fin. CONTEXTE PLATEFORME.
+ */
+export async function startTenantBilling(
+  tx: Tx,
+  actorId: string | null,
+  tenantId: string,
+  today = todayCalendar(),
+  cycle: SaasBillingCycle = "MONTHLY",
+) {
   const plan = await loadPlan(tx, tenantId);
   const subscription = await tx.tenantSubscription.create({
-    data: { tenantId, status: "TRIALING", trialEndsOn: addDays(today, BILLING_RULES.trialDays) },
+    data: { tenantId, status: "TRIALING", billingCycle: cycle, trialEndsOn: addDays(today, BILLING_RULES.trialDays) },
   });
-  await issueInvoice(tx, { tenantId, kind: "SETUP", plan, today });
   await audit(tx, {
     tenantId,
     actorUserId: actorId,
     action: "billing.start",
     entityType: "tenant_subscription",
     entityId: subscription.id,
-    after: { plan: plan.code, trialEndsOn: subscription.trialEndsOn?.toISOString().slice(0, 10) ?? null },
+    after: { plan: plan.code, billingCycle: cycle, trialEndsOn: subscription.trialEndsOn?.toISOString().slice(0, 10) ?? null },
   });
   return subscription;
 }
@@ -96,7 +123,8 @@ export async function startTenantBilling(tx: Tx, actorId: string | null, tenantI
 /**
  * Recalcule le statut d'après la plus ancienne facture impayée. Sortie de
  * suspension (paiement) : la salle est réactivée et une nouvelle période
- * commence le jour même (les mois suspendus ne sont pas facturés).
+ * commence le jour même (le temps suspendu n'est pas facturé), sauf si une
+ * année déjà réglée court encore.
  */
 export async function refreshBillingStatus(tx: Tx, tenantId: string, today: Date, actorId: string | null = null) {
   const sub = await tx.tenantSubscription.findUnique({ where: { tenantId } });
@@ -123,8 +151,15 @@ export async function refreshBillingStatus(tx: Tx, tenantId: string, today: Date
     // Suspension due à l'impayé (et non une suspension manuelle) : levée au règlement.
     await tx.tenant.update({ where: { id: tenantId }, data: { status: "ACTIVE", suspendedReason: null } });
   }
-  const restart = sub.status === "SUSPENDED" && !late && base === "ACTIVE";
-  const period = restart ? monthlyPeriod(today) : null;
+  const resumed = sub.status === "SUSPENDED" && !late && base === "ACTIVE";
+  const paidYearRunning =
+    resumed &&
+    sub.currentPeriodEnd !== null &&
+    sub.currentPeriodEnd >= today &&
+    (await tx.saasInvoice.count({
+      where: { tenantId, kind: "ANNUAL", status: "PAID", periodStart: sub.currentPeriodStart },
+    })) > 0;
+  const period = resumed && !paidYearRunning ? billingPeriod(sub.billingCycle, today) : null;
   await tx.tenantSubscription.update({
     where: { id: sub.id },
     data: {
@@ -135,7 +170,7 @@ export async function refreshBillingStatus(tx: Tx, tenantId: string, today: Date
   });
   if (period) {
     const plan = await loadPlan(tx, tenantId);
-    await issueInvoice(tx, { tenantId, kind: "MONTHLY", plan, today, periodStart: period.start, periodEnd: period.end });
+    await issueInvoice(tx, { tenantId, cycle: sub.billingCycle, plan, today, period });
   }
   await audit(tx, {
     tenantId,
@@ -187,7 +222,7 @@ function reminderMail(
 }
 
 /**
- * Tâche planifiée quotidienne : fin des essais, factures mensuelles,
+ * Tâche planifiée quotidienne : fin des essais, factures d'abonnement,
  * expiration des paiements abandonnés, statuts de retard et relances. Les
  * e-mails partent APRÈS la transaction de chaque salle.
  */
@@ -210,14 +245,12 @@ export async function runBillingCycle(today = todayCalendar(), now = new Date())
 
       // 1. Fin d'essai : première période, facturée d'avance.
       if (sub.status === "TRIALING" && sub.trialEndsOn && sub.trialEndsOn < today) {
-        const p = monthlyPeriod(addDays(sub.trialEndsOn, 1));
+        const p = billingPeriod(sub.billingCycle, addDays(sub.trialEndsOn, 1));
         await tx.tenantSubscription.update({
           where: { id: sub.id },
           data: { status: "ACTIVE", statusChangedAt: now, currentPeriodStart: p.start, currentPeriodEnd: p.end },
         });
-        if (await issueInvoice(tx, { tenantId, kind: "MONTHLY", plan, today, periodStart: p.start, periodEnd: p.end })) {
-          summary.invoices++;
-        }
+        if (await issueInvoice(tx, { tenantId, cycle: sub.billingCycle, plan, today, period: p })) summary.invoices++;
         summary.statusChanges++;
       }
 
@@ -227,12 +260,12 @@ export async function runBillingCycle(today = todayCalendar(), now = new Date())
         let start = fresh.currentPeriodStart;
         let end = fresh.currentPeriodEnd;
         while (end < today) {
-          const p = monthlyPeriod(addDays(end, 1));
+          const p = billingPeriod(fresh.billingCycle, addDays(end, 1));
           const exists = await tx.saasInvoice.findFirst({
-            where: { tenantId, kind: "MONTHLY", periodStart: p.start },
+            where: { tenantId, kind: { in: [...BILLING_CYCLES] }, periodStart: p.start },
             select: { id: true },
           });
-          if (!exists && (await issueInvoice(tx, { tenantId, kind: "MONTHLY", plan, today, periodStart: p.start, periodEnd: p.end }))) {
+          if (!exists && (await issueInvoice(tx, { tenantId, cycle: fresh.billingCycle, plan, today, period: p }))) {
             summary.invoices++;
           }
           start = p.start;
@@ -447,6 +480,28 @@ export async function extendTrial(tx: Tx, actorId: string, input: z.infer<typeof
   });
 }
 
+export const billingCycleSchema = z.object({
+  tenantId: z.uuid(),
+  billingCycle: z.enum(BILLING_CYCLES, { error: "Choisissez la formule." }),
+});
+
+/** Changement de formule par ZahDigit : il s'applique à la prochaine facture. */
+export async function setBillingCycle(tx: Tx, actorId: string, input: z.infer<typeof billingCycleSchema>) {
+  const sub = await tx.tenantSubscription.findUnique({ where: { tenantId: input.tenantId } });
+  if (!sub || sub.status === "CANCELLED") throw new BusinessError("Cette salle n'a pas d'abonnement en cours.");
+  if (sub.billingCycle === input.billingCycle) throw new BusinessError("La salle est déjà sur cette formule.", "billingCycle");
+  await tx.tenantSubscription.update({ where: { id: sub.id }, data: { billingCycle: input.billingCycle } });
+  await audit(tx, {
+    tenantId: input.tenantId,
+    actorUserId: actorId,
+    action: "billing.cycle",
+    entityType: "tenant_subscription",
+    entityId: sub.id,
+    before: { billingCycle: sub.billingCycle },
+    after: { billingCycle: input.billingCycle },
+  });
+}
+
 // --- Lecture -----------------------------------------------------------------------
 
 /** Abonnement et factures d'une salle (lisible par la salle elle-même, sous RLS). */
@@ -488,12 +543,28 @@ export async function platformDashboard(tx: Tx, now = new Date()) {
   const today = todayCalendar(now);
   const subs = await tx.tenantSubscription.findMany({
     select: {
+      tenantId: true,
       status: true,
+      billingCycle: true,
       statusChangedAt: true,
       tenant: { select: { saasPlan: { select: { monthlyPriceXof: true } } } },
     },
   });
   const paying = subs.filter((s) => ["ACTIVE", "PAST_DUE", "READ_ONLY"].includes(s.status));
+  // Revenu mensuel équivalent : une année est ramenée au mois, réduction de la première comprise.
+  const years = new Map(
+    (
+      await tx.saasInvoice.groupBy({
+        by: ["tenantId"],
+        where: { kind: "ANNUAL", status: { not: "VOID" } },
+        _count: { _all: true },
+      })
+    ).map((y) => [y.tenantId, y._count._all]),
+  );
+  const monthlyValue = (s: (typeof subs)[number]) => {
+    const price = s.tenant.saasPlan.monthlyPriceXof;
+    return s.billingCycle === "ANNUAL" ? Math.round(annualPriceXof(price, (years.get(s.tenantId) ?? 0) <= 1) / 12) : price;
+  };
   const churned = subs.filter((s) => ["SUSPENDED", "CANCELLED"].includes(s.status) && s.statusChangedAt >= since).length;
   const open = await tx.saasInvoice.findMany({ where: { status: "OPEN" }, select: { amountXof: true, dueOn: true } });
   const volume = await tx.payment.aggregate({
@@ -517,7 +588,7 @@ export async function platformDashboard(tx: Tx, now = new Date()) {
     return total ? Math.round((ok / total) * 100) : null;
   };
   return {
-    mrrXof: paying.reduce((s, x) => s + x.tenant.saasPlan.monthlyPriceXof, 0),
+    mrrXof: paying.reduce((s, x) => s + monthlyValue(x), 0),
     payingTenants: paying.length,
     trialing: subs.filter((s) => s.status === "TRIALING").length,
     pastDue: subs.filter((s) => ["PAST_DUE", "READ_ONLY"].includes(s.status)).length,

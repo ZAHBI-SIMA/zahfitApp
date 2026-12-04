@@ -4,7 +4,7 @@ Ce guide s'adresse au propriétaire ou au gérant d'une salle. Il suit l'ordre d
 
 ## 1. Premiers pas
 
-**Ouvrir votre salle en ligne** : sur la page d'accueil de ZAHFIT, « Ouvrir ma salle » → choisissez un forfait, laissez vos coordonnées, puis ouvrez le lien reçu par e-mail (valable 24 h, une seule fois) et choisissez votre mot de passe. Votre salle est créée à ce moment-là, avec 30 jours d'abonnement offerts ; la facture d'installation, payable sous 7 jours, s'affiche aussitôt. Une adresse e-mail n'ouvre ainsi qu'une salle : pour une seconde, contactez ZahDigit. Si ZahDigit a créé la salle pour vous, commencez au point 1.
+**Ouvrir votre salle en ligne** : sur la page d'accueil de ZAHFIT, « Ouvrir ma salle » → choisissez la formule (mensuelle ou annuelle) et un forfait, laissez vos coordonnées, puis ouvrez le lien reçu par e-mail (valable 24 h, une seule fois) et choisissez votre mot de passe. Votre salle est créée à ce moment-là, avec le premier mois offert (30 jours) et sans frais d'installation. Une adresse e-mail n'ouvre ainsi qu'une salle : pour une seconde, contactez ZahDigit. Si ZahDigit a créé la salle pour vous, commencez au point 1.
 
 1. **Activer votre compte** : ouvrez le lien reçu par e-mail (valable 24 h) et choisissez un mot de passe d'au moins 10 caractères.
 2. **Activer la double authentification** (obligatoire pour l'administrateur et le gérant) : scannez le QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator…) et **conservez les codes de secours** en lieu sûr.
@@ -81,7 +81,7 @@ Un accès désactivé est coupé immédiatement. Le dernier administrateur actif
 ## 8. Abonnement ZAHFIT, forfait et support
 
 - **Mon forfait** : modules inclus et limites (adhérents actifs, comptes d'équipe, WhatsApp par mois).
-- **Abonnement ZAHFIT** : factures ZahDigit et paiement par Mobile Money. Une facture impayée entraîne la **lecture seule à 7 jours** de retard, puis la **suspension à 15 jours** ; le paiement rétablit l'accès immédiatement. Les adhérents gardent leurs réservations pendant la lecture seule.
+- **Abonnement ZAHFIT** : vous ne payez que votre abonnement, après le premier mois offert. En **mensuel**, une facture chaque mois ; en **annuel**, une facture par an, avec 2 mois de réduction la première année (10 mois payés), puis 12 mois. Pour changer de formule, contactez le support : le changement s'applique à la facture suivante. Factures ZahDigit et paiement par Mobile Money. Une facture impayée entraîne la **lecture seule à 7 jours** de retard, puis la **suspension à 15 jours** ; le paiement rétablit l'accès immédiatement. Les adhérents gardent leurs réservations pendant la lecture seule.
 - **Support** : ouvrez un ticket (thème, priorité, description) ; la réponse arrive dans l'application et par e-mail. Le support reste joignable même en lecture seule ou suspendu.
 - **Accès du support** : pour diagnostiquer un problème, ZahDigit peut afficher votre espace tel que le voit un membre de votre équipe, **en consultation seule**, 2 heures au plus. Vous êtes prévenu par e-mail et chaque accès figure dans Administration → Support.
 

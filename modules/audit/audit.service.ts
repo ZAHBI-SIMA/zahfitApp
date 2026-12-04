@@ -77,6 +77,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "billing.start": "Ouverture de l'abonnement ZAHFIT",
   "billing.status": "Changement de statut d'abonnement",
   "billing.trial.extend": "Prolongation de l'essai",
+  "billing.cycle": "Changement de formule d'abonnement (mensuel ou annuel)",
   "saas_invoice.issue": "Émission d'une facture ZahDigit",
   "saas_invoice.paid": "Règlement d'une facture ZahDigit",
   "saas_invoice.void": "Annulation d'une facture ZahDigit",

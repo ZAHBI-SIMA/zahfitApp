@@ -13,7 +13,7 @@ import { FEATURE_LABELS } from "@/modules/saas/features";
 export const metadata: Metadata = {
   title: { absolute: "ZAHFIT — Logiciel de gestion de salle de sport en Côte d'Ivoire" },
   description:
-    "Adhérents, abonnements, caisse, paiements Mobile Money et contrôle d'accès QR Code. Ouvrez votre salle en ligne : le premier mois d'abonnement est offert.",
+    "Adhérents, abonnements, caisse, paiements Mobile Money et contrôle d'accès QR Code. Ouvrez votre salle en ligne : premier mois offert, sans frais d'installation.",
 };
 
 /**
@@ -32,15 +32,14 @@ export default function SalesPage() {
         <section id="tarifs" className="scroll-mt-4 bg-muted px-5 py-16 sm:px-8" aria-labelledby="titre-tarifs">
           <div className="mx-auto max-w-6xl">
             <SectionTitle id="titre-tarifs" title="Choisissez le forfait de votre salle">
-              Le premier mois d&apos;abonnement est offert, quel que soit le forfait.
+              Vous ne payez que votre abonnement, au mois ou à l&apos;année. Le premier mois est offert dans les deux cas.
             </SectionTitle>
             <Suspense fallback={<p className="text-center text-sm text-muted-foreground">Chargement des forfaits…</p>}>
               <Pricing />
             </Suspense>
             <p className="mx-auto mt-8 max-w-2xl text-center text-sm text-muted-foreground">
-              Rien à payer à l&apos;envoi du formulaire. Les frais d&apos;installation sont à régler sous{" "}
-              {BILLING_RULES.paymentTermsDays} jours ; l&apos;abonnement mensuel commence après les {BILLING_RULES.trialDays}{" "}
-              jours offerts.
+              Aucun frais d&apos;installation, rien à payer à l&apos;envoi du formulaire. La première facture arrive après les{" "}
+              {BILLING_RULES.trialDays} jours offerts et se règle sous {BILLING_RULES.paymentTermsDays} jours.
             </p>
           </div>
         </section>
@@ -92,7 +91,8 @@ function SectionTitle({ id, title, children }: { id: string; title: string; chil
 
 function Hero() {
   const reassurances = [
-    `${BILLING_RULES.trialDays} jours d'abonnement offerts`,
+    "Premier mois offert",
+    "Aucun frais d'installation",
     "Sans carte bancaire",
     "Souscription 100 % en ligne",
   ];
@@ -312,13 +312,17 @@ const QUESTIONS: [question: string, answer: string][] = [
   ],
   [
     "Quand dois-je payer ZAHFIT ?",
-    `Les frais d'installation sous ${BILLING_RULES.paymentTermsDays} jours, puis l'abonnement chaque mois d'avance après les ${BILLING_RULES.trialDays} jours offerts.`,
+    `Après le premier mois, offert (${BILLING_RULES.trialDays} jours). Chaque facture, mensuelle ou annuelle, se règle en Mobile Money sous ${BILLING_RULES.paymentTermsDays} jours. Il n'y a aucun frais d'installation.`,
+  ],
+  [
+    "Mensuel ou annuel : quelle différence ?",
+    `En annuel, la première année vous coûte ${BILLING_RULES.annualDiscountMonths} mois de moins : vous en payez ${12 - BILLING_RULES.annualDiscountMonths} au lieu de 12. À partir de la deuxième année, l'abonnement annuel vaut 12 mois.`,
   ],
   [
     "Que se passe-t-il si une facture reste impayée ?",
     `Après ${BILLING_RULES.readOnlyAfterDays} jours de retard, votre équipe consulte sans pouvoir modifier ; après ${BILLING_RULES.suspendAfterDays} jours, l'accès est suspendu. Vos données sont conservées et le paiement rétablit l'accès.`,
   ],
-  ["Puis-je changer de forfait ?", "Oui. Demandez-le à ZahDigit depuis la rubrique Support de votre espace."],
+  ["Puis-je changer de forfait ou de formule ?", "Oui. Demandez-le à ZahDigit depuis la rubrique Support de votre espace."],
   [
     "Mes données sont-elles séparées des autres salles ?",
     "Oui. Chaque salle n'accède qu'à ses propres données, et la base de données elle-même l'impose.",
@@ -355,7 +359,7 @@ function FinalCall() {
         Demain matin, votre accueil peut scanner au lieu de chercher dans un cahier
       </h2>
       <p className="mx-auto mt-3 max-w-xl text-white/80">
-        {BILLING_RULES.trialDays} jours d&apos;abonnement offerts. Vous ouvrez votre salle vous-même.
+        Premier mois offert, sans frais d&apos;installation. Vous ouvrez votre salle vous-même.
       </p>
       <div className="mt-6">
         <CallToAction />

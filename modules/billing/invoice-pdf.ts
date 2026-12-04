@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { formatDate, formatXof } from "@/lib/format";
 import type { PaymentMethod, SaasInvoiceKind, SaasInvoiceStatus } from "@/lib/generated/prisma/enums";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
+import { INVOICE_KIND_LABELS } from "@/modules/billing/billing.rules";
 import { pdfSafe } from "@/modules/payments/receipt-pdf";
 
 const NAVY = rgb(0x1f / 255, 0x2e / 255, 0x42 / 255);
@@ -68,10 +69,11 @@ export async function renderSaasInvoicePdf(d: SaasInvoicePdfData): Promise<Uint8
   text("Désignation", m, y, { size: 9, color: GREY });
   right("Montant", y, { size: 9, color: GREY });
   y -= 22;
+  // SETUP : anciennes factures uniquement (les frais d'installation ne sont plus facturés).
   const label =
     d.kind === "SETUP"
       ? `Frais d'installation et de mise en service — forfait ${d.planName}`
-      : `Abonnement ZAHFIT ${d.planName}`;
+      : `${INVOICE_KIND_LABELS[d.kind]} ZAHFIT ${d.planName}`;
   text(label, m, y, { font: bold });
   right(formatXof(d.amountXof), y, { font: bold });
   if (d.periodStart && d.periodEnd) {

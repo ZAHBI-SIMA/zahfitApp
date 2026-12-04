@@ -58,15 +58,15 @@ export async function createTenant(tx: Tx, actorId: string, input: TenantCreateI
     },
   });
   await tx.tenantMembership.create({ data: { tenantId: tenant.id, userId: adminUserId, role: "ADMIN" } });
-  // Essai gratuit et facture d'installation (conditions : modules/billing/billing.rules.ts).
-  await startTenantBilling(tx, actorId, tenant.id);
+  // Premier mois offert, puis factures selon la formule (conditions : modules/billing/billing.rules.ts).
+  await startTenantBilling(tx, actorId, tenant.id, undefined, input.billingCycle);
   await audit(tx, {
     tenantId: tenant.id,
     actorUserId: actorId,
     action: "tenant.create",
     entityType: "tenant",
     entityId: tenant.id,
-    after: { slug, name: input.name, adminEmail: input.adminEmail, plan: plan.code },
+    after: { slug, name: input.name, adminEmail: input.adminEmail, plan: plan.code, billingCycle: input.billingCycle },
   });
   return tenant;
 }

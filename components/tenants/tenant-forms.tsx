@@ -81,6 +81,12 @@ export function CreateTenantForm({ plans }: { plans: { id: string; name: string;
             ))}
           </NativeSelect>
         </Field>
+        <Field name="billingCycle" label="Formule d'abonnement *" state={state} hint="Premier mois offert dans les deux cas">
+          <NativeSelect id="billingCycle" name="billingCycle" defaultValue="MONTHLY">
+            <option value="MONTHLY">Mensuelle</option>
+            <option value="ANNUAL">Annuelle (2 mois de réduction la première année)</option>
+          </NativeSelect>
+        </Field>
       </fieldset>
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-2 text-sm font-medium">Administrateur de la salle</legend>

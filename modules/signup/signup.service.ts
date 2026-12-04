@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma, withDbContext, type Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { sendMail } from "@/lib/mail";
+import { BILLING_CYCLE_LABELS } from "@/modules/billing/billing.rules";
 import type { ActivationInput, SignupRequest } from "@/modules/signup/signup.schema";
 import { createTenant } from "@/modules/tenants/tenants.service";
 import { slugify } from "@/modules/tenants/tenants.schema";
@@ -14,7 +15,7 @@ import { slugify } from "@/modules/tenants/tenants.schema";
  *  1. le prospect choisit un forfait et laisse ses coordonnées ;
  *  2. un lien à usage unique est envoyé à son adresse ;
  *  3. le lien ouvert, il choisit son mot de passe : la salle, son compte
- *     administrateur et sa facturation (essai + frais d'installation) sont créés.
+ *     administrateur et sa facturation (premier mois offert) sont créés.
  *
  * Rien n'est créé avant la preuve que l'adresse lui appartient. Les écritures
  * se font en contexte PLATEFORME : ce fichier ne doit exposer aucune lecture
@@ -44,7 +45,6 @@ export function listOfferedPlans() {
         name: true,
         description: true,
         monthlyPriceXof: true,
-        setupFeeXof: true,
         features: true,
         maxMembers: true,
         maxStaff: true,
@@ -77,6 +77,7 @@ export async function requestSignup(input: SignupRequest, now = new Date()) {
         commune: input.commune,
         city: input.city,
         saasPlanId: plan.id,
+        billingCycle: input.billingCycle,
         createdAt: now,
         expiresAt: new Date(now.getTime() + SIGNUP_TTL_HOURS * 3_600_000),
       },
@@ -107,7 +108,7 @@ export async function readSignup(token: string, now = new Date()) {
   const signup = await platform((tx) =>
     tx.saasSignup.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { saasPlan: { select: { name: true, monthlyPriceXof: true, setupFeeXof: true } } },
+      include: { saasPlan: { select: { name: true, monthlyPriceXof: true } } },
     }),
   );
   if (!signup || signup.consumedAt || signup.expiresAt <= now) return null;
@@ -150,7 +151,7 @@ async function ownerAccount(signup: PendingSignup, password: string | undefined)
   return userId;
 }
 
-/** Ouvre la salle : compte administrateur, salle, essai et facture d'installation. */
+/** Ouvre la salle : compte administrateur, salle et abonnement (premier mois offert). */
 export async function activateSignup(input: ActivationInput, now = new Date()) {
   const signup = await readSignup(input.token, now);
   if (!signup) throw new BusinessError(INVALID_LINK);
@@ -185,6 +186,7 @@ export async function activateSignup(input: ActivationInput, now = new Date()) {
         adminName: signup.ownerName,
         adminEmail: signup.email,
         saasPlanId: signup.saasPlanId,
+        billingCycle: signup.billingCycle,
       },
       userId,
     );
@@ -199,7 +201,7 @@ export async function activateSignup(input: ActivationInput, now = new Date()) {
     return created;
   });
 
-  await notifyTeam(tenant.name, signup.saasPlan.name);
+  await notifyTeam(tenant.name, `${signup.saasPlan.name}, formule ${BILLING_CYCLE_LABELS[signup.billingCycle].toLowerCase()}`);
   return { tenantId: tenant.id, userId, email: signup.email, passwordWasSet: !signup.hasAccount };
 }
 

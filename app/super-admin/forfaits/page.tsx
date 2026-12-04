@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { withPlatform } from "@/lib/db";
 import { formatXof } from "@/lib/format";
 import { requireSuperAdmin } from "@/lib/session";
+import { annualPriceXof } from "@/modules/billing/billing.rules";
 import { FEATURE_LABELS } from "@/modules/saas/features";
 import { listSaasPlans } from "@/modules/saas/saas.service";
 
@@ -47,7 +48,10 @@ export default async function SaasPlansPage() {
                     {formatXof(p.monthlyPriceXof)}
                     <span className="text-sm font-normal text-muted-foreground"> / mois</span>
                   </p>
-                  <p className="text-xs text-muted-foreground">Installation {formatXof(p.setupFeeXof)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Annuel : {formatXof(annualPriceXof(p.monthlyPriceXof, true))} la 1re année, puis{" "}
+                    {formatXof(annualPriceXof(p.monthlyPriceXof, false))}
+                  </p>
                   <p className="text-xs text-muted-foreground">{p._count.tenants} salle(s)</p>
                 </div>
               </div>

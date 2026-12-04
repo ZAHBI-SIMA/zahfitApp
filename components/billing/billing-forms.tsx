@@ -4,9 +4,12 @@ import { Field, FormMessage, NativeSelect } from "@/components/forms/form-feedba
 import { useFormAction } from "@/components/forms/use-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { SaasBillingCycle } from "@/lib/generated/prisma/enums";
+import { BILLING_CYCLE_LABELS, BILLING_CYCLES } from "@/modules/billing/billing.rules";
 import {
   extendTrialAction,
   markInvoicePaidAction,
+  setBillingCycleAction,
   startInvoicePaymentAction,
   voidSaasInvoiceAction,
 } from "@/modules/billing/billing.actions";
@@ -71,6 +74,30 @@ export function VoidSaasInvoiceForm({ invoiceId }: { invoiceId: string }) {
         <Input id={`void-${invoiceId}`} name="reason" placeholder="Motif de l'annulation" aria-label="Motif" required />
         <Button type="submit" size="sm" variant="destructive" disabled={pending}>
           Annuler
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function BillingCycleForm({ tenantId, current }: { tenantId: string; current: SaasBillingCycle }) {
+  const { state, pending, onSubmit } = useFormAction(setBillingCycleAction);
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-2">
+      <FormMessage state={state} />
+      <input type="hidden" name="tenantId" value={tenantId} />
+      <div className="flex items-end gap-2">
+        <Field name="billingCycle" label="Formule d'abonnement" state={state}>
+          <NativeSelect id="billingCycle" name="billingCycle" defaultValue={current}>
+            {BILLING_CYCLES.map((cycle) => (
+              <option key={cycle} value={cycle}>
+                {BILLING_CYCLE_LABELS[cycle]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Button type="submit" size="sm" variant="outline" disabled={pending}>
+          Enregistrer
         </Button>
       </div>
     </form>

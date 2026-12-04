@@ -5,11 +5,14 @@ import * as z from "zod";
 import { ok, requireActionContext, requirePlatformActionUser, toFormState } from "@/lib/actions";
 import { withPlatform, withTenant } from "@/lib/db";
 import { parseForm, type FormState } from "@/lib/validation";
+import { BILLING_CYCLE_LABELS } from "@/modules/billing/billing.rules";
 import {
+  billingCycleSchema,
   extendTrial,
   extendTrialSchema,
   markInvoicePaid,
   markPaidSchema,
+  setBillingCycle,
   startInvoicePayment,
   voidInvoiceSchema,
   voidSaasInvoice,
@@ -78,6 +81,19 @@ export async function extendTrialAction(_prev: FormState, formData: FormData): P
     if (parsed.state) return parsed.state;
     await withPlatform(actor.id, (tx) => extendTrial(tx, actor.id, parsed.data));
     return ok(`Essai prolongé de ${parsed.data.days} jour(s).`);
+  } catch (error) {
+    return toFormState(error);
+  }
+}
+
+export async function setBillingCycleAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const actor = await requirePlatformActionUser();
+    const parsed = parseForm(billingCycleSchema, formData);
+    if (parsed.state) return parsed.state;
+    await withPlatform(actor.id, (tx) => setBillingCycle(tx, actor.id, parsed.data));
+    const label = BILLING_CYCLE_LABELS[parsed.data.billingCycle].toLowerCase();
+    return ok(`Formule ${label} enregistrée : elle s'applique à la prochaine facture.`);
   } catch (error) {
     return toFormState(error);
   }

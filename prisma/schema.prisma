@@ -1328,6 +1328,7 @@ model SaasPlan {
   name                String
   description         String?
   monthlyPriceXof     Int           @map("monthly_price_xof")
+  /// Obsolète : les frais d'installation ne sont plus facturés (historique conservé)
   setupFeeXof         Int           @default(0) @map("setup_fee_xof")
   features            SaasFeature[]
   /// Limites : null = illimité
@@ -1358,6 +1359,7 @@ model SaasSignup {
   commune         String?
   city            String
   saasPlanId      String    @map("saas_plan_id") @db.Uuid
+  billingCycle    SaasBillingCycle @default(MONTHLY) @map("billing_cycle")
   expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
   consumedAt      DateTime? @map("consumed_at") @db.Timestamptz(3)
   /// Salle ouverte à partir de cette demande (sans clé étrangère : simple trace).
@@ -1385,10 +1387,17 @@ enum SaasSubscriptionStatus {
   CANCELLED
 }
 
+/// Périodicité de l'abonnement choisie par la salle
+enum SaasBillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
 model TenantSubscription {
   id                 String                 @id @default(uuid(7)) @db.Uuid
   tenantId           String                 @unique @map("tenant_id") @db.Uuid
   status             SaasSubscriptionStatus
+  billingCycle       SaasBillingCycle       @default(MONTHLY) @map("billing_cycle")
   trialEndsOn        DateTime?              @map("trial_ends_on") @db.Date
   /// Période en cours (facturée d'avance)
   currentPeriodStart DateTime?              @map("current_period_start") @db.Date
@@ -1403,8 +1412,10 @@ model TenantSubscription {
 }
 
 enum SaasInvoiceKind {
+  /// Frais d'installation : plus émis, conservé pour les factures passées
   SETUP
   MONTHLY
+  ANNUAL
 }
 
 enum SaasInvoiceStatus {

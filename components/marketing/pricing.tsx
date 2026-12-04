@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { formatXof } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { annualPriceXof, BILLING_RULES } from "@/modules/billing/billing.rules";
 import { FEATURE_LABELS, SAAS_FEATURES } from "@/modules/saas/features";
 import { listOfferedPlans, type OfferedPlan } from "@/modules/signup/signup.service";
 
@@ -54,18 +55,29 @@ export async function Pricing() {
                 <span className="text-3xl font-bold tabular-nums">{formatXof(plan.monthlyPriceXof)}</span>
                 <span className="text-sm text-muted-foreground"> / mois</span>
               </p>
-              <p className="text-sm text-muted-foreground">
-                {plan.setupFeeXof > 0 ? `+ ${formatXof(plan.setupFeeXof)} d'installation, une seule fois` : "Installation offerte"}
+              <p className="text-sm font-medium text-brand">Premier mois offert, sans frais d&apos;installation</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                En annuel : {formatXof(annualPriceXof(plan.monthlyPriceXof, true))} la première année (
+                {BILLING_RULES.annualDiscountMonths} mois de réduction), puis{" "}
+                {formatXof(annualPriceXof(plan.monthlyPriceXof, false))} par an.
               </p>
             </div>
-            <Button
-              nativeButton={false}
-              render={<Link href={`/souscrire?forfait=${plan.code}`} />}
-              variant={featured ? "default" : "outline"}
-              className={cn("h-12 text-base font-semibold", featured && "bg-brand text-brand-foreground hover:bg-brand/90")}
-            >
-              Choisir {plan.name}
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button
+                nativeButton={false}
+                render={<Link href={`/souscrire?forfait=${plan.code}`} />}
+                variant={featured ? "default" : "outline"}
+                className={cn("h-12 text-base font-semibold", featured && "bg-brand text-brand-foreground hover:bg-brand/90")}
+              >
+                Choisir {plan.name}
+              </Button>
+              <Link
+                href={`/souscrire?forfait=${plan.code}&periode=annuel`}
+                className="py-1 text-center text-sm font-medium text-brand hover:underline"
+              >
+                Payer à l&apos;année<span className="sr-only"> le forfait {plan.name}</span>
+              </Link>
+            </div>
             <ul className="space-y-2 border-t pt-4 text-sm">
               {[...limits(plan), ...BASE].map((line) => (
                 <li key={line} className="flex gap-2">

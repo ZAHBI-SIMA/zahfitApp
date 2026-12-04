@@ -7,6 +7,7 @@ import { withPlatform } from "@/lib/db";
 import { formatDate, formatXof } from "@/lib/format";
 import { requireSuperAdmin } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { INVOICE_KIND_LABELS } from "@/modules/billing/billing.rules";
 import { listSaasInvoices, platformDashboard, type InvoiceFilter } from "@/modules/billing/billing.service";
 import { todayCalendar } from "@/modules/subscriptions/dates";
 
@@ -78,7 +79,7 @@ export default async function PlatformBillingPage({ searchParams }: PageProps<"/
                       </Link>
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {i.kind === "SETUP" ? "Installation" : "Abonnement"} {i.planName} · émise le {formatDate(i.issuedOn)}{" "}
+                      {INVOICE_KIND_LABELS[i.kind]} {i.planName} · émise le {formatDate(i.issuedOn)}{" "}
                       · échéance {formatDate(i.dueOn)}
                       {i.remindersSent.length > 0 && <> · relances : {i.remindersSent.join(", ")}</>}
                     </p>

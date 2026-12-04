@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { normalizePhone } from "@/lib/phone";
 import { checkbox, optionalText, requiredEmail, requiredText } from "@/lib/validation";
+import { BILLING_CYCLES } from "@/modules/billing/billing.rules";
 
 /** Formulaires du tunnel de souscription en ligne (public, sans compte). */
 
@@ -17,6 +18,7 @@ const requiredPhone = z
 
 export const signupRequestSchema = z.object({
   planCode: z.string({ error: "Choisissez un forfait." }).regex(/^[A-Z][A-Z0-9_]{1,29}$/, "Choisissez un forfait."),
+  billingCycle: z.enum(BILLING_CYCLES, { error: "Choisissez une formule." }).default("MONTHLY"),
   gymName: requiredText("Le nom de la salle", 80),
   ownerName: requiredText("Votre nom", 80),
   email: requiredEmail,

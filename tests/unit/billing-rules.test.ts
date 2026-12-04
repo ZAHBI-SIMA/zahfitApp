@@ -4,7 +4,14 @@
  * passer par ces tests.
  */
 import { describe, expect, it } from "vitest";
-import { BILLING_RULES, invoiceNumber, overdueStatus, reminderDue } from "@/modules/billing/billing.rules";
+import { annualPriceXof, BILLING_RULES, invoiceNumber, overdueStatus, reminderDue } from "@/modules/billing/billing.rules";
+
+describe("Prix annuel", () => {
+  it("2 mois de réduction la première année seulement", () => {
+    expect(annualPriceXof(30_000, true)).toBe(300_000);
+    expect(annualPriceXof(30_000, false)).toBe(360_000);
+  });
+});
 
 describe("Paliers de retard", () => {
   it("à jour, en retard, lecture seule, suspendu", () => {

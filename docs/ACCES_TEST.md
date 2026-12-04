@@ -133,11 +133,12 @@ Les salles existant avant ce sprint sont considérées comme déjà mises en rou
 
 ## Facturation ZahDigit
 
-Conditions (modifiables dans `modules/billing/billing.rules.ts`) : essai de 30 jours, factures payables sous 7 jours, lecture seule à J+7, suspension à J+15. La tâche quotidienne s'appelle avec `curl -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3100/api/cron/facturation`.
+Conditions (modifiables dans `modules/billing/billing.rules.ts`) : **aucun frais d'installation** ; premier mois offert (30 jours) en mensuel comme en annuel ; en annuel, 2 mois de réduction la première année puis 12 mois ; factures payables sous 7 jours, lecture seule à J+7, suspension à J+15. La tâche quotidienne s'appelle avec `curl -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3100/api/cron/facturation`. La première facture n'apparaît qu'à la fin du mois offert : les scénarios de paiement et de retard supposent donc une facture émise.
 
 | Scénario | Compte | Résultat attendu |
 |---|---|---|
-| Super Admin → « Nouvelle salle » (forfait Business) | superadmin | Salle en essai 30 jours + facture d'installation ZD-… (150 000 FCFA) |
+| Super Admin → « Nouvelle salle » (forfait Business, formule annuelle) | superadmin | Salle en essai 30 jours, formule annuelle, aucune facture |
+| Fiche de la salle → « Formule d'abonnement » → Mensuelle → « Enregistrer » | superadmin | Formule changée, tracée ; elle s'applique à la prochaine facture |
 | Fiche de la salle → « Prolonger l'essai » | superadmin | Date de fin d'essai repoussée, tracée |
 | Administration → « Abonnement ZAHFIT » → « Payer … (Mobile Money) » → « Simuler un paiement réussi » | admin de la salle | Facture réglée ; page `/facturation` : « Merci : facture réglée » |
 | Facture impayée 8 jours après l'échéance, puis tâche quotidienne | — | Bandeau « Espace en lecture seule » ; toute modification refusée (les adhérents gardent leurs réservations) |
@@ -235,12 +236,11 @@ Se déconnecter d'abord. Utiliser une adresse inventée (par exemple `gerant@tes
 
 | Scénario | Résultat attendu |
 |---|---|
-| Ouvrir http://localhost:3100/ | Page de vente ; les trois forfaits et leurs prix sont ceux de la console |
-| « Choisir Business » → remplir le formulaire, cocher les conditions | « Consultez vos e-mails » ; dans le terminal : `[mail:dev]` avec un lien `/souscrire/confirmer?jeton=…` |
-| Ouvrir ce lien, choisir un mot de passe | Connexion automatique, « … est ouverte », facture d'installation à régler |
-| « Payer … » → « Simuler un paiement réussi » | « Merci : facture ZD-… réglée » |
+| Ouvrir http://localhost:3100/ | Page de vente ; les trois forfaits et leurs prix sont ceux de la console, avec le prix annuel ; aucun frais d'installation |
+| « Choisir Business » (ou « Payer à l'année ») → remplir le formulaire, cocher les conditions | Le récapitulatif suit la formule choisie ; « Consultez vos e-mails » ; dans le terminal : `[mail:dev]` avec un lien `/souscrire/confirmer?jeton=…` |
+| Ouvrir ce lien, choisir un mot de passe | Connexion automatique, « … est ouverte », « Premier mois offert jusqu'au … » avec la date et le montant de la première facture |
 | Rouvrir le même lien | « Ce lien n'est plus valable » |
 | Refaire une souscription avec la même adresse | Au moment du mot de passe : refus, « Vous administrez déjà une salle » |
 | Console Super Admin → Salles | La nouvelle salle apparaît, journal « Souscription en ligne d'une salle » |
 
-Avec `ENFORCE_2FA="true"`, la page de bienvenue demande d'activer la double authentification avant tout paiement.
+Avec `ENFORCE_2FA="true"`, la page de bienvenue demande d'activer la double authentification avant tout autre usage.

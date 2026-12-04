@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { normalizePhone } from "@/lib/phone";
 import { optionalEmail, optionalText, requiredEmail, requiredText } from "@/lib/validation";
+import { BILLING_CYCLES } from "@/modules/billing/billing.rules";
 
 export const DAYS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"] as const;
 export type Day = (typeof DAYS)[number];
@@ -104,6 +105,7 @@ export const tenantCreateSchema = z.object({
   adminName: requiredText("Le nom de l'administrateur", 80),
   adminEmail: requiredEmail,
   saasPlanId: z.uuid({ error: "Choisissez un forfait." }),
+  billingCycle: z.enum(BILLING_CYCLES, { error: "Choisissez une formule." }).default("MONTHLY"),
 });
 export type TenantCreateInput = z.infer<typeof tenantCreateSchema>;
 

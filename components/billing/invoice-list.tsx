@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatDate, formatXof } from "@/lib/format";
 import type { SaasInvoiceKind, SaasInvoiceStatus } from "@/lib/generated/prisma/enums";
 import { cn } from "@/lib/utils";
+import { INVOICE_KIND_LABELS } from "@/modules/billing/billing.rules";
 
 type Invoice = {
   id: string;
@@ -39,7 +40,7 @@ export function InvoiceList({ invoices, canPay, today }: { invoices: Invoice[]; 
                   >
                     {i.number}
                   </a>{" "}
-                  · {i.kind === "SETUP" ? "Installation" : "Abonnement"} {i.planName}
+                  · {INVOICE_KIND_LABELS[i.kind]} {i.planName}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Émise le {formatDate(i.issuedOn)} · échéance {formatDate(i.dueOn)}

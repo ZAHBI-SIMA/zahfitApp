@@ -12,7 +12,9 @@ export default function SubscribePage({ searchParams }: PageProps<"/souscrire">)
     <>
       <FunnelSteps current={1} />
       <h1 className="text-2xl font-semibold tracking-tight">Ouvrez votre salle sur ZAHFIT</h1>
-      <p className="mb-6 mt-1 text-sm text-muted-foreground">2 minutes. Votre abonnement mensuel est offert 30 jours.</p>
+      <p className="mb-6 mt-1 text-sm text-muted-foreground">
+        2 minutes. Votre premier mois est offert, sans frais d&apos;installation.
+      </p>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Chargement des forfaits…</p>}>
         <Subscribe searchParams={searchParams} />
       </Suspense>
@@ -22,7 +24,7 @@ export default function SubscribePage({ searchParams }: PageProps<"/souscrire">)
 
 async function Subscribe({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
-  const wanted = (await searchParams).forfait;
+  const { forfait: wanted, periode } = await searchParams;
   const plans = await listOfferedPlans();
   if (plans.length === 0) {
     return <p className="rounded-xl border border-dashed p-6 text-sm">Aucun forfait n&apos;est proposé pour le moment.</p>;
@@ -31,7 +33,8 @@ async function Subscribe({ searchParams }: { searchParams: Promise<Record<string
   return (
     <SubscribeForm
       initialPlan={initial.code}
-      plans={plans.map(({ code, name, monthlyPriceXof, setupFeeXof }) => ({ code, name, monthlyPriceXof, setupFeeXof }))}
+      initialCycle={periode === "annuel" ? "ANNUAL" : "MONTHLY"}
+      plans={plans.map(({ code, name, monthlyPriceXof }) => ({ code, name, monthlyPriceXof }))}
     />
   );
 }
