@@ -21,7 +21,7 @@ Revue interne de la Phase 5, à remettre à l'auditeur du **pentest externe** (n
 
 **CSP sans nonce.** Une CSP à nonce impose le rendu dynamique de chaque page et est incompatible avec le pré-rendu partiel (`cacheComponents`), qui rend la navigation instantanée. La politique retenue interdit toute origine externe (`default-src 'self'`), les objets, l'intégration dans un cadre et les formulaires vers un autre site, mais autorise les scripts en ligne de Next. Le risque XSS reste maîtrisé par l'échappement systématique de React : les deux seuls `dangerouslySetInnerHTML` affichent un SVG de QR généré côté serveur et un script de thème constant.
 
-**Paiement sans JavaScript.** `form-action 'self'` bloque un envoi de formulaire HTML classique suivi d'une redirection vers le prestataire de paiement. Avec JavaScript (cas normal), la redirection est une navigation du routeur et n'est pas concernée. Si un prestataire impose un formulaire auto-soumis, ajouter son origine à `form-action` dans `next.config.ts`.
+**Paiement sans JavaScript.** `form-action 'self'` bloque un envoi de formulaire HTML classique suivi d'une redirection vers le prestataire de paiement. Avec JavaScript (cas normal), la redirection est une navigation du routeur et n'est pas concernée. Si un prestataire impose un formulaire auto-soumis, ajouter son origine à `form-action` dans `next.config.mjs`.
 
 **Adresse IP derrière un proxy.** La limitation des parcours publics lit la première adresse de `X-Forwarded-For`. Elle n'est fiable que derrière un proxy de confiance (Vercel, Nginx) qui réécrit cet en-tête ; sinon, la limite par numéro de téléphone reste la protection principale.
 

@@ -1,4 +1,5 @@
-import type { NextConfig } from "next";
+// En `.mjs` et non en `.ts` : sur un serveur où le compilateur natif de Next ne se charge
+// pas (glibc ancienne, repli WebAssembly), la lecture d'un `next.config.ts` échoue.
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -37,7 +38,8 @@ const securityHeaders = [
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];
 
-const nextConfig: NextConfig = {
+/** @type {import("next").NextConfig} */
+const nextConfig = {
   poweredByHeader: false,
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
