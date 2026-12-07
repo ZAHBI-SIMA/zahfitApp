@@ -48,6 +48,19 @@ const nextConfig: NextConfig = {
     // Justificatifs et bannière publique : 5 Mo par fichier (+ champs du formulaire)
     serverActions: { bodySizeLimit: "6mb" },
   },
+  // `pnpm build` utilise webpack, qui ignore le bloc `turbopack` : sans cette règle,
+  // la compilation réussit mais le CSS sort sans aucune classe Tailwind.
+  // La règle vise la seule feuille Tailwind : un `test` couvrant tous les `.css`
+  // ferait désactiver à Next sa propre prise en charge du CSS.
+  webpack(config) {
+    config.module.rules.push({
+      test: /[\\/]app[\\/]globals\.css$/,
+      enforce: "pre",
+      use: ["@tailwindcss/turbopack"],
+    });
+    return config;
+  },
+  // Utilisé par `pnpm dev` (Turbopack).
   turbopack: {
     rules: {
       "*.css": {
