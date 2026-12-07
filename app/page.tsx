@@ -1,5 +1,6 @@
 import { CalendarClock, Check, QrCode, Wallet, X } from "lucide-react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Pricing } from "@/components/marketing/pricing";
@@ -89,6 +90,9 @@ function SectionTitle({ id, title, children }: { id: string; title: string; chil
   );
 }
 
+/** Photo de fond du hero (dossier `public/`). Changer ce chemin suffit à changer la photo. */
+const HERO_PHOTO = "/sallefitnne.jpg";
+
 function Hero() {
   const reassurances = [
     "Premier mois offert",
@@ -97,7 +101,23 @@ function Hero() {
     "Souscription 100 % en ligne",
   ];
   return (
-    <header className="bg-[var(--brand-navy)] text-white">
+    <header className="relative isolate overflow-hidden bg-[var(--brand-navy)] text-white">
+      <div aria-hidden className="absolute inset-0 -z-10">
+        <Image
+          src={HERO_PHOTO}
+          alt=""
+          fill
+          // Sur téléphone le hero est plus haut que large : la photo y est agrandie.
+          sizes="(max-width: 1023px) 1500px, 100vw"
+          loading="eager"
+          fetchPriority="high"
+          className="object-cover"
+        />
+        {/* Voile dense sous le texte, plus léger là où la salle doit se voir. */}
+        <div className="absolute inset-0 bg-linear-to-b from-(--brand-navy)/92 via-(--brand-navy)/78 to-(--brand-navy)/60 lg:bg-linear-to-r lg:from-(--brand-navy)/95 lg:via-(--brand-navy)/82 lg:to-(--brand-navy)/25" />
+        {/* Le plafond est très clair : les liens du haut ont leur propre ombre. */}
+        <div className="absolute inset-x-0 top-0 h-32 bg-linear-to-b from-(--brand-navy)/80 to-transparent" />
+      </div>
       <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8" aria-label="Navigation">
         <Logo />
         <div className="flex items-center gap-5 text-sm">
@@ -158,7 +178,7 @@ function Verdicts() {
         </p>
         <p className="mt-2 text-sm">Abonnement expiré</p>
       </div>
-      <figcaption className="text-center text-xs text-white/70">
+      <figcaption className="mt-1 self-center rounded-lg bg-(--brand-navy)/85 px-3 py-1.5 text-center text-xs text-balance text-white backdrop-blur">
         Exemple d&apos;écran à l&apos;accueil, avec le module {FEATURE_LABELS.ACCESS_CONTROL}.
       </figcaption>
     </figure>
