@@ -15,41 +15,9 @@ import "dotenv/config";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { askHidden, fail } from "./terminal.mjs";
 
 const MIN_PASSWORD = 12;
-
-function fail(message: string): never {
-  console.error(`Refus : ${message}`);
-  process.exit(1);
-}
-
-/** Lit une ligne au clavier sans l'afficher (mode brut du terminal). */
-function askHidden(prompt: string): Promise<string> {
-  const stdin = process.stdin;
-  if (!stdin.isTTY) fail("terminal interactif requis pour saisir le mot de passe.");
-  return new Promise((resolve, reject) => {
-    let value = "";
-    const done = () => {
-      stdin.off("data", onData);
-      stdin.setRawMode(false);
-      stdin.pause();
-      process.stdout.write("\n");
-    };
-    const onData = (chunk: string) => {
-      for (const char of chunk) {
-        if (char === "\r" || char === "\n") return (done(), resolve(value));
-        if (char === "\u0003") return (done(), reject(new Error("Saisie annulée.")));
-        if (char === "\u007f" || char === "\b") value = value.slice(0, -1);
-        else value += char;
-      }
-    };
-    process.stdout.write(prompt);
-    stdin.setEncoding("utf8");
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.on("data", onData);
-  });
-}
 
 const [rawEmail, rawName] = process.argv.slice(2);
 const email = z.email().safeParse(rawEmail?.trim().toLowerCase());

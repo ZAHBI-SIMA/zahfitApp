@@ -21,6 +21,7 @@
     "sauvegarde:exercice": "tsx --env-file=.env scripts/sauvegarde/exercice.mts",
     "admin:creer": "tsx --conditions=react-server scripts/admin/creer-super-admin.mts",
     "variables:production": "tsx scripts/admin/variables-production.mts",
+    "supabase:preparer": "tsx scripts/admin/preparer-supabase.mts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
