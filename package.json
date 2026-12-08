@@ -19,6 +19,7 @@
     "db:seed": "prisma db seed",
     "charge": "tsx --conditions=react-server --env-file=.env scripts/charge/charge.mts",
     "sauvegarde:exercice": "tsx --env-file=.env scripts/sauvegarde/exercice.mts",
+    "admin:creer": "tsx --conditions=react-server scripts/admin/creer-super-admin.mts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

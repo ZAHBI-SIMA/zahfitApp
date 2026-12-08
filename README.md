@@ -90,6 +90,11 @@ Voir **[docs/ACCES_TEST.md](docs/ACCES_TEST.md)**.
 | `pnpm db:migrate` | Créer une migration (développement) |
 | `pnpm db:deploy` | Appliquer les migrations |
 | `pnpm db:seed` | Données de démonstration (refusé en production) |
+| `pnpm admin:creer <e-mail> "<Nom>"` | Crée un compte Super Admin (seul moyen d'ouvrir une instance de production) |
+
+## Mise en production
+
+VPS Ubuntu 24.04 (Hostinger ou autre) : **[docs/DEPLOIEMENT_VPS.md](docs/DEPLOIEMENT_VPS.md)**. Une commande installe l'application, PostgreSQL, HTTPS, les tâches planifiées et les sauvegardes.
 
 ## Architecture
 

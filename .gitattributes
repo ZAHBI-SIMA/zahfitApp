@@ -1,0 +1,3 @@
+# Scripts et configuration exécutés sous Linux (VPS) : toujours en fin de ligne LF,
+# même modifiés sous Windows. Un script en CRLF échoue avec « $'\r': command not found ».
+deploy/** text eol=lf

@@ -1,0 +1,11 @@
+# ZAHFIT — tâches planifiées (copié dans /etc/cron.d/zahfit par installer.sh)
+# Heures en UTC, identique à l'heure d'Abidjan. Fréquences : docs/EXPLOITATION.md.
+# Journaux : journalctl -t zahfit-cron
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+*/5 * * * * zahfit bash /srv/zahfit/app/deploy/vps/tache.sh paiements     2>&1 | logger -t zahfit-cron
+0   * * * * zahfit bash /srv/zahfit/app/deploy/vps/tache.sh notifications 2>&1 | logger -t zahfit-cron
+0   3 * * * zahfit bash /srv/zahfit/app/deploy/vps/tache.sh planning      2>&1 | logger -t zahfit-cron
+0   6 * * * zahfit bash /srv/zahfit/app/deploy/vps/tache.sh facturation   2>&1 | logger -t zahfit-cron
+30  2 * * * zahfit bash /srv/zahfit/app/deploy/vps/sauvegarde.sh          2>&1 | logger -t zahfit-cron

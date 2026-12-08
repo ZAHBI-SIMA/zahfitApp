@@ -1,0 +1,27 @@
+# ZAHFIT — service systemd (copié dans /etc/systemd/system/ par installer.sh)
+[Unit]
+Description=ZAHFIT (Next.js)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=zahfit
+Group=zahfit
+WorkingDirectory=/srv/zahfit/app
+EnvironmentFile=/etc/zahfit/zahfit.env
+Environment=NODE_ENV=production
+# Écoute uniquement en local : seul Nginx est exposé sur Internet.
+ExecStart=/srv/zahfit/app/node_modules/.bin/next start -H 127.0.0.1 -p 3100
+Restart=always
+RestartSec=5
+# Durcissement : le service ne peut écrire que dans le cache de Next.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/zahfit/app/.next
+
+[Install]
+WantedBy=multi-user.target
