@@ -94,7 +94,8 @@ Voir **[docs/ACCES_TEST.md](docs/ACCES_TEST.md)**.
 
 ## Mise en production
 
-VPS Ubuntu 24.04 (Hostinger ou autre) : **[docs/DEPLOIEMENT_VPS.md](docs/DEPLOIEMENT_VPS.md)**. Une commande installe l'application, PostgreSQL, HTTPS, les tâches planifiées et les sauvegardes.
+- **Hébergement Web Hostinger** (Node.js) + base **Supabase** : **[docs/DEPLOIEMENT_HEBERGEMENT_WEB.md](docs/DEPLOIEMENT_HEBERGEMENT_WEB.md)**. `pnpm variables:production <domaine>` génère les variables à saisir dans hPanel.
+- **VPS Ubuntu 24.04** (Hostinger ou autre) : **[docs/DEPLOIEMENT_VPS.md](docs/DEPLOIEMENT_VPS.md)**. Une commande installe l'application, PostgreSQL, HTTPS, les tâches planifiées et les sauvegardes.
 
 ## Architecture
 
