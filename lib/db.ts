@@ -66,8 +66,22 @@ export function createPrismaClient(connectionString: string) {
 
 const globalForPrisma = globalThis as unknown as { zahfitPrisma?: PrismaClient };
 
-export const prisma =
-  globalForPrisma.zahfitPrisma ?? createPrismaClient(requireEnv("DATABASE_URL"));
+/**
+ * `next build` charge chaque route pour lire sa configuration, et un hébergeur
+ * peut compiler SANS les variables de production (Hostinger). Créer le client
+ * n'ouvre aucune connexion : pendant la compilation seulement, une adresse
+ * inerte suffit (port 1, refus immédiat si une page tentait quand même une
+ * requête). Au démarrage du site, l'absence de DATABASE_URL reste une erreur.
+ */
+function databaseUrl(): string {
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return "postgresql://compilation-sans-base@127.0.0.1:1/zahfit";
+  }
+  return requireEnv("DATABASE_URL");
+}
+
+export const prisma = globalForPrisma.zahfitPrisma ?? createPrismaClient(databaseUrl());
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.zahfitPrisma = prisma;
 
