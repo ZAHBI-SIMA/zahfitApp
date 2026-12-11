@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { CalendarClock, Check, QrCode, Wallet, X } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -90,8 +92,14 @@ function SectionTitle({ id, title, children }: { id: string; title: string; chil
   );
 }
 
-/** Photo de fond du hero (dossier `public/`). Changer ce chemin suffit à changer la photo. */
+/**
+ * Photo de fond du hero (dossier `public/`). Changer ce chemin suffit à changer la photo.
+ * Les photos actuelles portent un filigrane : elles restent hors du dépôt
+ * public, donc absentes en production. Sans le fichier, le hero garde son
+ * fond uni au lieu de demander une image inexistante (erreur 404).
+ */
 const HERO_PHOTO = "/sallefitnne.jpg";
+const heroPhotoDisponible = existsSync(join(process.cwd(), "public", HERO_PHOTO));
 
 function Hero() {
   const reassurances = [
@@ -103,16 +111,18 @@ function Hero() {
   return (
     <header className="relative isolate overflow-hidden bg-[var(--brand-navy)] text-white">
       <div aria-hidden className="absolute inset-0 -z-10">
-        <Image
-          src={HERO_PHOTO}
-          alt=""
-          fill
-          // Sur téléphone le hero est plus haut que large : la photo y est agrandie.
-          sizes="(max-width: 1023px) 1500px, 100vw"
-          loading="eager"
-          fetchPriority="high"
-          className="object-cover"
-        />
+        {heroPhotoDisponible && (
+          <Image
+            src={HERO_PHOTO}
+            alt=""
+            fill
+            // Sur téléphone le hero est plus haut que large : la photo y est agrandie.
+            sizes="(max-width: 1023px) 1500px, 100vw"
+            loading="eager"
+            fetchPriority="high"
+            className="object-cover"
+          />
+        )}
         {/* Voile dense sous le texte, plus léger là où la salle doit se voir. */}
         <div className="absolute inset-0 bg-linear-to-b from-(--brand-navy)/92 via-(--brand-navy)/78 to-(--brand-navy)/60 lg:bg-linear-to-r lg:from-(--brand-navy)/95 lg:via-(--brand-navy)/82 lg:to-(--brand-navy)/25" />
         {/* Le plafond est très clair : les liens du haut ont leur propre ombre. */}

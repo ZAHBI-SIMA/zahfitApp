@@ -90,7 +90,7 @@ Voir **[docs/ACCES_TEST.md](docs/ACCES_TEST.md)**.
 | `pnpm db:migrate` | Créer une migration (développement) |
 | `pnpm db:deploy` | Appliquer les migrations |
 | `pnpm db:seed` | Données de démonstration (refusé en production) |
-| `pnpm admin:creer <e-mail> "<Nom>"` | Crée un compte Super Admin (seul moyen d'ouvrir une instance de production) |
+| `pnpm admin:creer <e-mail> "<Nom>" [fichier.env]` | Crée un compte Super Admin (seul moyen d'ouvrir une instance de production) ; le fichier de variables de production fait viser la bonne base |
 
 ## Mise en production
 

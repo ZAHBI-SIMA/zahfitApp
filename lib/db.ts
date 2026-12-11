@@ -60,8 +60,23 @@ class QueuedPrismaPg extends PrismaPg {
   }
 }
 
+// --- Délais adaptés à une base distante --------------------------------------------
+//
+// En production, la base (Supabase) est loin de l'hébergeur : une connexion
+// neuve (TCP, TLS, authentification) peut dépasser les 2 s qu'accorde Prisma
+// par défaut pour démarrer une transaction. Et sans délai côté pool, une
+// connexion bloquée (port sortant fermé, hôte injoignable) attend sans fin :
+// Prisma abandonne seul avec « Unable to start a transaction in the given
+// time », sans dire pourquoi. Le pool abandonne donc AVANT Prisma, pour que
+// l'erreur journalisée nomme la cause (délai, hôte inconnu, mot de passe…).
+
+const CONNECT_TIMEOUT_MS = 6_000;
+const TRANSACTION_MAX_WAIT_MS = 8_000;
+
 export function createPrismaClient(connectionString: string) {
-  return new PrismaClient({ adapter: new QueuedPrismaPg({ connectionString }) });
+  return new PrismaClient({
+    adapter: new QueuedPrismaPg({ connectionString, connectionTimeoutMillis: CONNECT_TIMEOUT_MS }),
+  });
 }
 
 const globalForPrisma = globalThis as unknown as { zahfitPrisma?: PrismaClient };
@@ -189,7 +204,7 @@ export async function withDbContext<T>(
           set_config('app.user_id',     ${ctx.userId ?? ""}, true),
           set_config('app.is_platform', ${ctx.platform ? "on" : "off"}, true)`;
       return fn(tx as unknown as Tx);
-    }),
+    }, { maxWait: TRANSACTION_MAX_WAIT_MS }),
   );
 }
 

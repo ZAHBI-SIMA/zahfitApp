@@ -104,13 +104,17 @@ Ajoutez vous-même ces variables dans hPanel quand vous les aurez, puis redéplo
 2. Lancez les migrations comme à l'étape 6.
 3. Dans SQL Editor, lancez [2-apres-migrations.sql](../deploy/hebergement-web/2-apres-migrations.sql) et contrôlez le résultat attendu.
 4. Générez les variables avec `pnpm variables:production <site>`. Complétez `DATABASE_URL` : `postgresql://zahfit_app.<REF>:<MOT_DE_PASSE>@<HOTE>:5432/postgres?sslmode=no-verify`.
-5. Créez le compte Super Admin, avec la même adresse :
-   ```powershell
-   $env:DATABASE_URL = "<adresse zahfit_app>"
-   ```
-   ```powershell
-   pnpm admin:creer votre-email@exemple.com "Équipe ZahDigit"
-   ```
+5. Créez le compte Super Admin depuis votre ordinateur (voir « Créer le compte Super Admin plus tard »), en mettant les variables de l'étape 4 dans un fichier, par exemple `C:\Users\<vous>\zahfit-production.env`.
+
+## Créer le compte Super Admin plus tard
+
+La commande se lance **sur votre ordinateur**, jamais sur Hostinger : elle se connecte directement à Supabase. Donnez-lui en 3e argument le fichier de variables écrit par `pnpm supabase:preparer` (dans votre dossier personnel) :
+
+```powershell
+pnpm admin:creer votre-email@exemple.com "Équipe ZahDigit" "$HOME\zahfit-production-AAAAMMJJ-HHMMSS.env"
+```
+
+Elle affiche la base visée (par exemple `zahfit_app.<REF> sur aws-0-….pooler.supabase.com:5432/postgres`) et attend « oui ». Sans le fichier, elle viserait la base de développement de votre `.env` : vérifiez toujours cette ligne.
 
 ## Limites connues de cet hébergement
 

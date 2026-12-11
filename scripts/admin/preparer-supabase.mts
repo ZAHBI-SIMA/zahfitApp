@@ -166,7 +166,9 @@ if (/^n/i.test(await ask("    Le créer maintenant ? (O/n) "))) {
     ["--import", "tsx", "--conditions=react-server", "scripts/admin/creer-super-admin.mts", email, name],
     { stdio: "inherit", env: { ...process.env, DATABASE_URL: databaseUrl } },
   );
-  if (admin.status !== 0) console.log("    compte non créé : relancez `pnpm admin:creer` (voir le guide).");
+  if (admin.status !== 0) {
+    console.log(`    compte non créé. Pour réessayer :\n    pnpm admin:creer ${email} "${name}" "${envFile}"`);
+  }
 }
 
 console.log(`
