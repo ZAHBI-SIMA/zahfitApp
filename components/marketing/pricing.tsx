@@ -26,7 +26,18 @@ function limits(plan: OfferedPlan) {
 /** Forfaits lus en direct : un prix changé par ZahDigit s'affiche aussitôt. */
 export async function Pricing() {
   await connection();
-  const plans = await listOfferedPlans();
+  const plans = await listOfferedPlans().catch((error: unknown) => {
+    // Base indisponible : la page de vente reste lisible, seuls les prix manquent.
+    console.error("Forfaits illisibles sur la page d'accueil :", error);
+    return null;
+  });
+  if (plans === null) {
+    return (
+      <p className="rounded-xl border border-dashed p-6 text-center text-sm">
+        Les tarifs ne peuvent pas s&apos;afficher pour le moment. Réessayez dans quelques minutes.
+      </p>
+    );
+  }
   if (plans.length === 0) {
     return <p className="rounded-xl border border-dashed p-6 text-center text-sm">Les forfaits seront bientôt disponibles.</p>;
   }

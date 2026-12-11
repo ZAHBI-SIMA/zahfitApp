@@ -67,16 +67,21 @@ export function createPrismaClient(connectionString: string) {
 const globalForPrisma = globalThis as unknown as { zahfitPrisma?: PrismaClient };
 
 /**
- * `next build` charge chaque route pour lire sa configuration, et un hébergeur
- * peut compiler SANS les variables de production (Hostinger). Créer le client
- * n'ouvre aucune connexion : pendant la compilation seulement, une adresse
- * inerte suffit (port 1, refus immédiat si une page tentait quand même une
- * requête). Au démarrage du site, l'absence de DATABASE_URL reste une erreur.
+ * En production, DATABASE_URL absente ne doit jamais faire échouer le
+ * chargement de ce module :
+ * - `next build` charge chaque route, et l'hébergeur peut compiler sans les
+ *   variables de production (Hostinger) ;
+ * - au démarrage, Next charge ce module en plein envoi d'une page ; une
+ *   exception à ce moment coupe le flux et la page sort blanche.
+ * Créer le client n'ouvre aucune connexion. Une adresse inerte (port 1, refus
+ * immédiat) transforme donc l'oubli en erreur de requête ordinaire, que les
+ * pages savent afficher. instrumentation.ts nomme la variable manquante au
+ * lancement. En développement et en test, l'absence reste une erreur immédiate.
  */
 function databaseUrl(): string {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  if (process.env.NEXT_PHASE === "phase-production-build") {
-    return "postgresql://compilation-sans-base@127.0.0.1:1/zahfit";
+  if (process.env.NODE_ENV === "production") {
+    return "postgresql://DATABASE_URL-absente@127.0.0.1:1/zahfit";
   }
   return requireEnv("DATABASE_URL");
 }
