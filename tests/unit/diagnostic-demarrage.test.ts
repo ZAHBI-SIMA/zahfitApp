@@ -25,6 +25,19 @@ describe("problemesAdresse", () => {
     expect(problemes[0]).toMatch(/RLS/);
   });
 
+  it("reconnaît l'URL du projet Supabase collée à la place de l'adresse de base", () => {
+    const problemes = problemesAdresse("https://abcdefghijklmnopqrst.supabase.co");
+    expect(problemes).toHaveLength(1);
+    expect(problemes[0]).toMatch(/URL du projet Supabase/);
+  });
+
+  it("signale l'hôte de l'API Supabase et le rôle absent", () => {
+    const problemes = problemesAdresse("postgresql://abcdefghijklmnopqrst.supabase.co:5432");
+    expect(problemes).toHaveLength(2);
+    expect(problemes.join(" ")).toMatch(/aucun rôle/);
+    expect(problemes.join(" ")).toMatch(/adresse de l'API Supabase/);
+  });
+
   it("signale une adresse illisible sans la recopier", () => {
     const problemes = problemesAdresse("pas une adresse secrète");
     expect(problemes).toEqual(["adresse illisible : elle doit commencer par postgresql://"]);

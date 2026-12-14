@@ -1,10 +1,18 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/shell/logo";
 import { cn } from "@/lib/utils";
 
-/** Photo de fond (dossier `public/`). Changer ce chemin suffit à changer le décor. */
+/**
+ * Photo de fond (dossier `public/`). Changer ce chemin suffit à changer le décor.
+ * La photo actuelle porte un filigrane : elle reste hors du dépôt public, donc
+ * absente en production. Sans le fichier, le fond bleu marine reste seul au
+ * lieu de demander une image inexistante (erreur 404).
+ */
 const BACKGROUND = "/salles fitness.jpg";
+const backgroundDisponible = existsSync(join(process.cwd(), "public", BACKGROUND));
 
 /** Habillage commun des cartes et des champs posés sur la photo. */
 const PANEL = cn(
@@ -24,16 +32,18 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
     <div className="relative isolate flex min-h-dvh flex-1 flex-col items-center justify-center gap-7 px-4 py-10">
       {/* Décor fixe : il couvre tout l'écran, même quand le formulaire fait défiler la page. */}
       <div aria-hidden className="fixed inset-0 -z-10 bg-(--brand-navy)">
-        <Image
-          src={BACKGROUND}
-          alt=""
-          fill
-          // En portrait, « couvrir » agrandit l'image au-delà de la largeur de l'écran.
-          sizes="(max-aspect-ratio: 137/100) 137vh, 100vw"
-          loading="eager"
-          fetchPriority="high"
-          className="object-cover"
-        />
+        {backgroundDisponible && (
+          <Image
+            src={BACKGROUND}
+            alt=""
+            fill
+            // En portrait, « couvrir » agrandit l'image au-delà de la largeur de l'écran.
+            sizes="(max-aspect-ratio: 137/100) 137vh, 100vw"
+            loading="eager"
+            fetchPriority="high"
+            className="object-cover"
+          />
+        )}
         {/* Voile bleu marine : le texte reste lisible quelle que soit la photo. */}
         <div className="absolute inset-0 bg-linear-to-b from-(--brand-navy)/85 via-(--brand-navy)/65 to-slate-950/90" />
       </div>

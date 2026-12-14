@@ -53,8 +53,21 @@ export function problemesAdresse(url: string): string[] {
   } catch {
     return ["adresse illisible : elle doit commencer par postgresql://"];
   }
+  if (adresse.protocol !== "postgresql:" && adresse.protocol !== "postgres:") {
+    return [
+      `ce n'est pas une adresse de base (elle commence par ${adresse.protocol}//) : c'est sans doute l'URL du projet Supabase. ` +
+        "Il faut l'adresse du Session pooler pour le rôle zahfit_app, écrite par pnpm supabase:preparer.",
+    ];
+  }
   const problemes: string[] = [];
   const role = decodeURIComponent(adresse.username);
+  if (!role) problemes.push("aucun rôle avant le @ : ZAHFIT se connecte avec zahfit_app.<ref>.");
+  if (/^[a-z0-9]+\.supabase\.co$/.test(adresse.hostname)) {
+    problemes.push(
+      `${adresse.hostname} est l'adresse de l'API Supabase, pas celle de la base. ` +
+        "Utilisez le Session pooler (….pooler.supabase.com, port 5432), écrit par pnpm supabase:preparer.",
+    );
+  }
   if (/^db\.[^.]+\.supabase\.co$/.test(adresse.hostname)) {
     problemes.push(
       "connexion directe Supabase (db.<ref>.supabase.co) : IPv6 uniquement, injoignable depuis l'hébergement Web. " +
@@ -90,7 +103,8 @@ async function sonderBase(url: string): Promise<void> {
     console.error(
       `⨯ ZAHFIT : base injoignable après ${Date.now() - debut} ms (${cible}) : ${[code, message].filter(Boolean).join(" ")}`,
     );
-    const piste = pisteDepannage(code, message);
+    // Adresse fautive (signalée plus haut) : la piste réseau serait trompeuse.
+    const piste = problemesAdresse(url).length > 0 ? "corrigez d'abord DATABASE_URL (voir ci-dessus)." : pisteDepannage(code, message);
     if (piste) console.error(`  Piste : ${piste}`);
   } finally {
     await client.end().catch(() => {});
