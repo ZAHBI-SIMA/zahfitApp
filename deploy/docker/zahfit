@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Commande d'exploitation de ZAHFIT avec Docker (installée en /usr/local/bin/zahfit).
+#
+#   zahfit ps                                    état des services
+#   zahfit logs -f app                           journal du site (Ctrl+C pour quitter)
+#   zahfit outils pnpm admin:creer <e-mail> "<Nom>"   créer un Super Admin
+#   zahfit sauvegarder                           sauvegarde immédiate de la base
+#   zahfit mettre-a-jour                         installer la dernière version de main
+#   zahfit restart app                           redémarrer le site
+#   zahfit <autre commande docker compose>
+set -euo pipefail
+
+APP="${ZAHFIT_APP:-/srv/zahfit/app}"
+export ZAHFIT_SECRETS="${ZAHFIT_SECRETS:-/etc/zahfit}"
+
+compose() {
+  docker compose -f "$APP/deploy/docker/compose.yml" --env-file "$ZAHFIT_SECRETS/docker.env" "$@"
+}
+
+case "${1:-}" in
+  "" | aide | --help) sed -n '2,11p' "$APP/deploy/docker/zahfit" ;;
+  outils) shift; compose run --rm outils "$@" ;;
+  sauvegarder) compose exec planificateur sh /zahfit/sauvegarde.sh ;;
+  mettre-a-jour) exec bash "$APP/deploy/docker/mettre-a-jour.sh" ;;
+  *) compose "$@" ;;
+esac

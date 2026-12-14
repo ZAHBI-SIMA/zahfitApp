@@ -1,0 +1,8 @@
+# ZAHFIT — tâches planifiées (conteneur « planificateur », crond busybox).
+# Heures en UTC, identique à l'heure d'Abidjan. Fréquences : docs/EXPLOITATION.md.
+# Journaux : zahfit logs planificateur
+*/5 * * * * sh /zahfit/tache.sh paiements     >/proc/1/fd/1 2>&1
+0   * * * * sh /zahfit/tache.sh notifications >/proc/1/fd/1 2>&1
+0   3 * * * sh /zahfit/tache.sh planning      >/proc/1/fd/1 2>&1
+0   6 * * * sh /zahfit/tache.sh facturation   >/proc/1/fd/1 2>&1
+30  2 * * * sh /zahfit/sauvegarde.sh          >/proc/1/fd/1 2>&1

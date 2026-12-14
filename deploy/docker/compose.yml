@@ -1,0 +1,105 @@
+# ZAHFIT — production sur un VPS avec Docker (docs/DEPLOIEMENT_DOCKER.md).
+#
+# Ne pas lancer directement : passer par la commande `zahfit`
+# (deploy/docker/zahfit), qui ajoute le fichier de secrets /etc/zahfit/docker.env.
+#
+#   postgres       base de données, jamais exposée hors du serveur
+#   app            le site (Next.js), joignable seulement par Caddy
+#   caddy          HTTPS automatique (Let's Encrypt), seul service ouvert à Internet
+#   planificateur  tâches planifiées et sauvegarde quotidienne de la base
+#   outils         migrations et Super Admin, lancé à la demande (zahfit outils …)
+name: zahfit
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
+      POSTGRES_DB: postgres
+      # Lus une seule fois, par init-roles.sh, à la création de la base.
+      ZAHFIT_OWNER_PASSWORD: ${ZAHFIT_OWNER_PASSWORD:?ZAHFIT_OWNER_PASSWORD manquant}
+      ZAHFIT_APP_PASSWORD: ${ZAHFIT_APP_PASSWORD:?ZAHFIT_APP_PASSWORD manquant}
+      TZ: UTC
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./init-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    healthcheck:
+      # Par TCP : pendant l'initialisation, le serveur n'écoute que sur son
+      # socket ; la base n'est donc « prête » qu'une fois les rôles créés.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d zahfit"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: ../..
+    image: zahfit-app:latest
+    restart: unless-stopped
+    env_file: ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      DOMAINE: ${DOMAINE:?DOMAINE manquant}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  planificateur:
+    # Image postgres : elle apporte crond et wget (busybox) et pg_dump 16.
+    image: postgres:16-alpine
+    restart: unless-stopped
+    entrypoint: ["crond", "-f", "-l", "6"]
+    environment:
+      TZ: UTC
+    volumes:
+      - ./crontab:/etc/crontabs/root:ro
+      - ./tache.sh:/zahfit/tache.sh:ro
+      - ./sauvegarde.sh:/zahfit/sauvegarde.sh:ro
+      - ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env:/zahfit/zahfit.env:ro
+      - ${ZAHFIT_SECRETS:-/etc/zahfit}/pgpass:/zahfit/pgpass:ro
+      - ${ZAHFIT_SAUVEGARDES:-/srv/zahfit/sauvegardes}:/sauvegardes
+    depends_on:
+      - app
+
+  # Migrations : `docker compose run --rm migrate`. Hors `up` (profil), il ne
+  # tourne qu'à la demande, avec le rôle propriétaire, jamais celui du site.
+  migrate:
+    image: zahfit-app:latest
+    profiles: ["outils"]
+    command: ["pnpm", "db:deploy"]
+    env_file: ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://zahfit_owner:${ZAHFIT_OWNER_PASSWORD}@postgres:5432/zahfit
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Commandes d'administration : `docker compose run --rm outils pnpm admin:creer …`
+  outils:
+    image: zahfit-app:latest
+    profiles: ["outils"]
+    env_file: ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,18 @@
+# Exclus de l'image Docker : secrets, fichiers privés, artefacts reconstruits.
+.git
+node_modules
+.next
+coverage
+lib/generated
+*.tsbuildinfo
+
+# Secrets : ils arrivent au démarrage (/etc/zahfit), jamais dans l'image.
+.env
+.env.*
+!.env.example
+
+# Documents privés et photos non publiables.
+input
+docs/PLAN_DE_DEVELOPPEMENT.md
+public/sallefitnne.jpg
+public/salles fitness.jpg

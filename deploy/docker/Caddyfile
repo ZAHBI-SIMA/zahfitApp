@@ -1,0 +1,25 @@
+# ZAHFIT — entrée HTTPS. Caddy obtient et renouvelle seul le certificat
+# Let's Encrypt de {$DOMAINE} (le domaine doit pointer vers ce serveur).
+# Les en-têtes de sécurité (CSP, HSTS…) sont posés par l'application
+# (next.config.mjs) : ne pas les dupliquer ici.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAINE} {
+	# Server Actions limitées à 6 Mo (next.config.mjs) : marge pour l'enveloppe.
+	request_body {
+		max_size 8MB
+	}
+
+	# Les tâches planifiées passent par le réseau interne, jamais par Internet.
+	@cron path /api/cron/*
+	respond @cron 404
+
+	reverse_proxy app:3100 {
+		# Écrase (et non complète) l'en-tête : lib/rate-limit.ts lit la première
+		# adresse, qu'un client ne doit pas pouvoir choisir.
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+	}
+}
