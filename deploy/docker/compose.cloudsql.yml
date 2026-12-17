@@ -1,0 +1,96 @@
+# ZAHFIT — production sur un VPS avec Docker, base PostgreSQL chez Google (Cloud SQL).
+# Guide : docs/DEPLOIEMENT_CLOUDSQL.md
+#
+# Lancé depuis /srv/zahfit/app : le fichier .env de ce dossier contient
+#   COMPOSE_FILE=deploy/docker/compose.cloudsql.yml
+#   DOMAINE, ACME_EMAIL et CRON_SECRET.
+#
+#   app            le site (Next.js), joignable seulement par Caddy
+#   caddy          HTTPS automatique (Let's Encrypt), seul service ouvert à Internet
+#   planificateur  tâches planifiées (appels internes au site)
+#   migrate        migrations de la base, à la demande
+#   outils         Super Admin, à la demande
+#
+# Pas de conteneur PostgreSQL : les données, les sauvegardes automatiques et la
+# restauration sont gérées par Cloud SQL (console Google Cloud).
+name: zahfit
+
+services:
+  app:
+    build:
+      context: ../..
+    image: zahfit-app:latest
+    container_name: zahfit-app
+    restart: unless-stopped
+    # DATABASE_URL pointe vers l'instance Cloud SQL, avec le rôle zahfit_app (soumis au RLS).
+    env_file: ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: zahfit-caddy
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      DOMAINE: ${DOMAINE:?DOMAINE manquant dans .env}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant dans .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  planificateur:
+    # Alpine suffit : crond et wget (busybox). Pas de sauvegarde ici, Cloud SQL s'en charge.
+    image: alpine:3
+    container_name: zahfit-planificateur
+    restart: unless-stopped
+    entrypoint: ["crond", "-f", "-l", "6"]
+    environment:
+      TZ: UTC
+    volumes:
+      - ./tache.sh:/zahfit/tache.sh:ro
+      - ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env:/zahfit/zahfit.env:ro
+    configs:
+      - source: crontab
+        target: /etc/crontabs/root
+    depends_on:
+      - app
+
+  # Migrations : `MIGRATE_DATABASE_URL=… docker compose run --rm migrate`.
+  # Adresse du compte administrateur de la base (jamais celui du site) : à fournir
+  # au moment de la commande, voir le guide. Elle n'est pas stockée sur le VPS.
+  migrate:
+    image: zahfit-app:latest
+    profiles: ["outils"]
+    # La garde est ici et non dans « environment » : Compose évalue ${VAR:?} pour
+    # tous les services, profils compris, ce qui bloquerait même « docker compose up ».
+    command:
+      - sh
+      - -c
+      - 'test -n "$$MIGRATE_DATABASE_URL" || { echo "MIGRATE_DATABASE_URL manquant : voir le guide." >&2; exit 1; }; exec pnpm db:deploy'
+    env_file: ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env
+    environment:
+      MIGRATE_DATABASE_URL: ${MIGRATE_DATABASE_URL:-}
+
+  # Commandes d'administration : `docker compose run --rm outils pnpm admin:creer …`
+  outils:
+    image: zahfit-app:latest
+    profiles: ["outils"]
+    env_file: ${ZAHFIT_SECRETS:-/etc/zahfit}/zahfit.env
+
+volumes:
+  caddy_data: # certificats HTTPS
+  caddy_config:
+
+configs:
+  # Heures en UTC, identique à l'heure d'Abidjan.
+  crontab:
+    content: |
+      */5 * * * * sh /zahfit/tache.sh paiements     >/proc/1/fd/1 2>&1
+      0   * * * * sh /zahfit/tache.sh notifications >/proc/1/fd/1 2>&1
+      0   3 * * * sh /zahfit/tache.sh planning      >/proc/1/fd/1 2>&1
+      0   6 * * * sh /zahfit/tache.sh facturation   >/proc/1/fd/1 2>&1

@@ -1,0 +1,214 @@
+# ZAHFIT — docker-compose.yml AUTONOME : un seul fichier à copier sur le VPS.
+# Guide pas à pas : docs/DEPLOIEMENT_DOCKER_MANUEL.md
+#
+# À côté de ce fichier, deux fichiers de secrets (créés à l'étape 4 du guide) :
+#   .env        domaine et mots de passe de l'infrastructure (lu par Docker Compose)
+#   zahfit.env  variables du site (lu par le conteneur « app » seulement)
+#
+# Dans ce fichier, « $$ » écrit un « $ » : Docker Compose lit les « $ » seuls
+# comme des variables à remplacer, ce qu'on ne veut pas dans les scripts.
+name: zahfit
+
+services:
+  # --- Base de données -------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: zahfit-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
+      POSTGRES_DB: postgres
+      # Lus une seule fois, à la création du volume, par le script « init-roles ».
+      ZAHFIT_OWNER_PASSWORD: ${ZAHFIT_OWNER_PASSWORD:?ZAHFIT_OWNER_PASSWORD manquant dans .env}
+      ZAHFIT_APP_PASSWORD: ${ZAHFIT_APP_PASSWORD:?ZAHFIT_APP_PASSWORD manquant dans .env}
+      TZ: UTC
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    configs:
+      - source: init-roles
+        target: /docker-entrypoint-initdb.d/01-roles.sh
+        mode: 0755
+    healthcheck:
+      # Par TCP : pendant l'initialisation, le serveur n'écoute que sur son
+      # socket ; la base n'est donc « prête » qu'une fois les rôles créés.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d zahfit"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # --- Le site ---------------------------------------------------------------
+  app:
+    # Construite sur le VPS depuis la branche main du dépôt (Dockerfile à la racine).
+    build:
+      context: https://github.com/ZAHBI-SIMA/zahfitApp.git#main
+    image: zahfit-app:latest
+    container_name: zahfit-app
+    restart: unless-stopped
+    env_file: zahfit.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # --- HTTPS (certificat Let's Encrypt automatique) --------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: zahfit-caddy
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      DOMAINE: ${DOMAINE:?DOMAINE manquant dans .env}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant dans .env}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    depends_on:
+      - app
+
+  # --- Tâches planifiées et sauvegarde quotidienne ---------------------------
+  planificateur:
+    # Image postgres : elle apporte crond, wget (busybox) et pg_dump 16.
+    image: postgres:16-alpine
+    container_name: zahfit-planificateur
+    restart: unless-stopped
+    # Les tâches ne reçoivent pas l'environnement du conteneur : il est écrit
+    # une fois dans un fichier privé, que les scripts relisent.
+    entrypoint:
+      - sh
+      - -c
+      - umask 077; printenv | grep -E '^(CRON_SECRET|ZAHFIT_OWNER_PASSWORD)=' > /run/zahfit.env; exec crond -f -l 6
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET manquant dans .env}
+      ZAHFIT_OWNER_PASSWORD: ${ZAHFIT_OWNER_PASSWORD}
+      TZ: UTC
+    volumes:
+      - ./sauvegardes:/sauvegardes
+    configs:
+      - source: crontab
+        target: /etc/crontabs/root
+      - source: tache
+        target: /zahfit/tache.sh
+        mode: 0755
+      - source: sauvegarde
+        target: /zahfit/sauvegarde.sh
+        mode: 0755
+    depends_on:
+      - app
+
+  # --- À la demande : « docker compose run --rm migrate » -------------------
+  # Migrations de la base, avec le rôle propriétaire (jamais celui du site).
+  migrate:
+    image: zahfit-app:latest
+    profiles: ["outils"]
+    command: ["pnpm", "db:deploy"]
+    env_file: zahfit.env
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://zahfit_owner:${ZAHFIT_OWNER_PASSWORD}@postgres:5432/zahfit
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # --- À la demande : « docker compose run --rm outils pnpm admin:creer … » ---
+  outils:
+    image: zahfit-app:latest
+    profiles: ["outils"]
+    env_file: zahfit.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:      # les données : NE JAMAIS supprimer (docker compose down -v les efface)
+  caddy_data:    # certificats HTTPS
+  caddy_config:
+
+configs:
+  # Création des rôles, une seule fois (volume neuf). zahfit_owner : migrations
+  # et sauvegardes. zahfit_app : le site, jamais propriétaire, toujours soumis au RLS.
+  init-roles:
+    content: |
+      #!/bin/sh
+      set -eu
+      psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname postgres <<'SQL'
+      \getenv owner_pw ZAHFIT_OWNER_PASSWORD
+      \getenv app_pw ZAHFIT_APP_PASSWORD
+      CREATE ROLE zahfit_owner LOGIN CREATEDB BYPASSRLS PASSWORD :'owner_pw';
+      CREATE ROLE zahfit_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'app_pw';
+      CREATE DATABASE zahfit OWNER zahfit_owner;
+      GRANT CONNECT ON DATABASE zahfit TO zahfit_app;
+      SQL
+
+  caddyfile:
+    content: |
+      {
+        email {$$ACME_EMAIL}
+      }
+
+      {$$DOMAINE} {
+        # Server Actions limitées à 6 Mo (next.config.mjs) : marge pour l'enveloppe.
+        request_body {
+          max_size 8MB
+        }
+
+        # Les tâches planifiées passent par le réseau interne, jamais par Internet.
+        @cron path /api/cron/*
+        respond @cron 404
+
+        reverse_proxy app:3100 {
+          # Écrase l'en-tête : un client ne doit pas choisir son adresse IP
+          # (limitation de débit, lib/rate-limit.ts).
+          header_up X-Forwarded-For {remote_host}
+          header_up X-Real-IP {remote_host}
+        }
+      }
+
+  # Heures en UTC, identique à l'heure d'Abidjan.
+  crontab:
+    content: |
+      */5 * * * * sh /zahfit/tache.sh paiements     >/proc/1/fd/1 2>&1
+      0   * * * * sh /zahfit/tache.sh notifications >/proc/1/fd/1 2>&1
+      0   3 * * * sh /zahfit/tache.sh planning      >/proc/1/fd/1 2>&1
+      0   6 * * * sh /zahfit/tache.sh facturation   >/proc/1/fd/1 2>&1
+      30  2 * * * sh /zahfit/sauvegarde.sh          >/proc/1/fd/1 2>&1
+
+  tache:
+    content: |
+      #!/bin/sh
+      # Appelle une tâche planifiée de ZAHFIT par le réseau interne Docker.
+      set -eu
+      set -a; . /run/zahfit.env; set +a
+      tache="$${1:-}"
+      case "$$tache" in
+        paiements | notifications | planning | facturation) ;;
+        *) echo "Tâche inconnue : '$$tache'" >&2; exit 2 ;;
+      esac
+      horodatage() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+      if wget -q -O /dev/null -T 300 --header "Authorization: Bearer $$CRON_SECRET" "http://app:3100/api/cron/$$tache"; then
+        echo "$$(horodatage) tâche $$tache : ok"
+      else
+        echo "$$(horodatage) tâche $$tache : ÉCHEC" >&2
+        exit 1
+      fi
+
+  sauvegarde:
+    content: |
+      #!/bin/sh
+      # Sauvegarde pg_dump (format personnalisé, restaurable par pg_restore).
+      # Chaque nuit à 2 h 30 (UTC), ou à la demande. Conservée 30 jours dans ./sauvegardes.
+      set -eu
+      set -a; . /run/zahfit.env; set +a
+      dossier=/sauvegardes
+      fichier="$${dossier}/zahfit-$$(date -u +%Y%m%d-%H%M%S).dump"
+      # Écrite sous un nom provisoire : une sauvegarde interrompue ne passe jamais pour complète.
+      trap 'rm -f "$${fichier}.partiel"' EXIT
+      # Rôle propriétaire (BYPASSRLS) : sans lui, le RLS forcé viderait la sauvegarde.
+      PGPASSWORD="$$ZAHFIT_OWNER_PASSWORD" pg_dump -h postgres -U zahfit_owner -d zahfit -Fc -f "$${fichier}.partiel"
+      mv "$${fichier}.partiel" "$$fichier"
+      find "$$dossier" -name 'zahfit-*.dump' -mtime +30 -delete
+      echo "$$(date -u +%Y-%m-%dT%H:%M:%SZ) sauvegarde : $$fichier ($$(du -h "$$fichier" | cut -f1))"

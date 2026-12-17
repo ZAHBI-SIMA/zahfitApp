@@ -96,7 +96,8 @@ Voir **[docs/ACCES_TEST.md](docs/ACCES_TEST.md)**.
 
 - **Hébergement Web Hostinger** (Node.js) + base **Supabase** : **[docs/DEPLOIEMENT_HEBERGEMENT_WEB.md](docs/DEPLOIEMENT_HEBERGEMENT_WEB.md)**. `pnpm supabase:preparer` prépare la base, vérifie le RLS et génère les variables à saisir dans hPanel.
 - **VPS Ubuntu 24.04** (Hostinger ou autre) : **[docs/DEPLOIEMENT_VPS.md](docs/DEPLOIEMENT_VPS.md)**. Une commande installe l'application, PostgreSQL, HTTPS, les tâches planifiées et les sauvegardes.
-- **VPS avec Docker** (application et PostgreSQL en conteneurs, HTTPS automatique avec Caddy) : **[docs/DEPLOIEMENT_DOCKER.md](docs/DEPLOIEMENT_DOCKER.md)**. Une commande installe tout ; la commande `zahfit` sert ensuite à l'exploitation (journaux, sauvegarde, mise à jour).
+- **VPS avec Docker** (application et PostgreSQL en conteneurs, HTTPS automatique avec Caddy) : **[docs/DEPLOIEMENT_DOCKER.md](docs/DEPLOIEMENT_DOCKER.md)**. Une commande installe tout ; la commande `zahfit` sert ensuite à l'exploitation (journaux, sauvegarde, mise à jour). Version manuelle, pas à pas, avec un seul `docker-compose.yml` à copier : **[docs/DEPLOIEMENT_DOCKER_MANUEL.md](docs/DEPLOIEMENT_DOCKER_MANUEL.md)**.
+- **VPS avec Docker et base PostgreSQL chez Google (Cloud SQL)** : **[docs/DEPLOIEMENT_CLOUDSQL.md](docs/DEPLOIEMENT_CLOUDSQL.md)**. `pnpm db:preparer` prépare la base (rôles, migrations, vérification du RLS) et génère les variables du site.
 
 ## Architecture
 

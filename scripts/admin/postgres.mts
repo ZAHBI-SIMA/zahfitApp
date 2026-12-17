@@ -30,6 +30,23 @@ export const ownerUrl = (p: Pooler, password: string) =>
 export const appUrl = (p: Pooler, password: string) =>
   `postgresql://zahfit_app.${p.ref}:${encodeURIComponent(password)}@${p.host}:${p.port}/${p.database}?sslmode=no-verify`;
 
+/** Un PostgreSQL « standard » (Cloud SQL, serveur dédié…), sans pooler Supabase. */
+export type Cible = { host: string; port: number; user: string; database: string };
+
+/** Chiffré (Cloud SQL impose TLS, certificat non vérifié) ou, pour un essai local seulement, en clair. */
+const TLS = { owner: "?sslmode=require&sslaccept=accept_invalid_certs", app: "?sslmode=no-verify" };
+const CLAIR = { owner: "?sslmode=disable", app: "?sslmode=disable" };
+
+export const ownerUrlFor = (c: Cible, password: string, chiffre: boolean) =>
+  `postgresql://${encodeURIComponent(c.user)}:${encodeURIComponent(password)}@${c.host}:${c.port}/${c.database}` +
+  (chiffre ? TLS : CLAIR).owner;
+
+export const appUrlFor = (c: Cible, password: string, chiffre: boolean) =>
+  `postgresql://zahfit_app:${encodeURIComponent(password)}@${c.host}:${c.port}/${c.database}` + (chiffre ? TLS : CLAIR).app;
+
+/** Nom de base ou de rôle entre guillemets, pour une instruction SQL. */
+export const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
 /**
  * Empreinte SCRAM-SHA-256 au format de PostgreSQL (comme `\password` de psql) :
  * le mot de passe en clair n'est jamais envoyé à la base, donc jamais écrit

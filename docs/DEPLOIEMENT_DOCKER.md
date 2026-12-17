@@ -2,6 +2,8 @@
 
 Tout tourne dans Docker sur votre VPS : le site, la base PostgreSQL, le HTTPS (Caddy, certificat Let's Encrypt automatique), les tâches planifiées et la sauvegarde quotidienne de la base. Une seule commande installe l'ensemble.
 
+Vous préférez tout faire à la main, avec un seul fichier `docker-compose.yml` à copier et sans cloner le dépôt ? Voir [DEPLOIEMENT_DOCKER_MANUEL.md](DEPLOIEMENT_DOCKER_MANUEL.md).
+
 | Service | Rôle | Ouvert à Internet |
 |---|---|---|
 | `caddy` | HTTPS, renvoie vers le site | oui (ports 80 et 443) |

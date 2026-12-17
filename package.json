@@ -22,6 +22,7 @@
     "admin:creer": "tsx --conditions=react-server scripts/admin/creer-super-admin.mts",
     "variables:production": "tsx scripts/admin/variables-production.mts",
     "supabase:preparer": "tsx scripts/admin/preparer-supabase.mts",
+    "db:preparer": "tsx scripts/admin/preparer-postgres.mts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
